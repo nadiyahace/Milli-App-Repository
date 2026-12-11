@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "University of Malaya student profile and WaterQuest progress.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "fullName": { "type": "string", "description": "Student display name" },
+        "siswaEmail": { "type": "string", "description": "Verified @siswa.um.edu.my or @um.edu.my email" },
+        "googleEmail": { "type": "string", "description": "Authenticated Google account email" },
+        "faculty": { "type": "string", "description": "UM faculty name" },
+        "matricNumber": { "type": "string", "description": "UM matriculation number" },
+        "points": { "type": "integer", "description": "WaterQuest points balance" },
+        "completedMissionIds": { "type": "array", "description": "List of completed daily mission IDs" },
+        "claimedRewardIds": { "type": "array", "description": "List of claimed eco-reward IDs" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "fullName", "siswaEmail", "faculty", "matricNumber", "points", "completedMissionIds", "claimedRewardIds", "createdAt", "updatedAt"]
+    },
+    "UserReviewHistory": {
+      "title": "UserReviewHistory",
+      "description": "Student's personal submitted facility review record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "facilityId": { "type": "string", "description": "Campus facility pin ID" },
+        "facilityName": { "type": "string", "description": "Facility label" },
+        "facultyName": { "type": "string", "description": "UM faculty name" },
+        "facilityType": { "type": "string", "enum": ["RESTROOM", "DISPENSER"] },
+        "rating": { "type": "integer", "description": "1 to 5 star rating" },
+        "comment": { "type": "string", "description": "Student review comment" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "facilityId", "facilityName", "facultyName", "facilityType", "rating", "comment", "createdAt", "updatedAt"]
+    },
+    "FacilityReview": {
+      "title": "FacilityReview",
+      "description": "Public campus facility review linked to a map pin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Author Firebase Auth UID" },
+        "campus": { "type": "string", "enum": ["UM"] },
+        "facilityId": { "type": "string", "description": "Campus facility pin ID" },
+        "authorName": { "type": "string", "description": "Student first/display name (no PII)" },
+        "authorFaculty": { "type": "string", "description": "Author UM faculty" },
+        "rating": { "type": "integer", "description": "1 to 5 star rating" },
+        "comment": { "type": "string", "description": "Review text" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "campus", "facilityId", "authorName", "authorFaculty", "rating", "comment", "createdAt", "updatedAt"]
+    },
+    "TechnicianReport": {
+      "title": "TechnicianReport",
+      "description": "Student maintenance report sent to UM campus technicians.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "facultyName": { "type": "string", "description": "Selected UM faculty" },
+        "facilityType": { "type": "string", "enum": ["RESTROOM", "DISPENSER"] },
+        "floorLocation": { "type": "string", "description": "Specific wing or floor" },
+        "issueTags": { "type": "array", "description": "Selected issue tags" },
+        "description": { "type": "string", "description": "Student problem description" },
+        "emailDraft": { "type": "string", "description": "Gemini AI generated maintenance email draft" },
+        "recipientEmail": { "type": "string", "description": "UM maintenance placeholder email" },
+        "status": { "type": "string", "enum": ["submitted", "in_review", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "facultyName", "facilityType", "floorLocation", "issueTags", "description", "emailDraft", "recipientEmail", "status", "createdAt", "updatedAt"]
+    },
+    "FacultyLeaderboard": {
+      "title": "FacultyLeaderboard",
+      "description": "Aggregated UM faculty WaterQuest score without PII.",
+      "type": "object",
+      "properties": {
+        "campus": { "type": "string", "enum": ["UM"] },
+        "facultyCode": { "type": "string" },
+        "facultyName": { "type": "string" },
+        "totalPoints": { "type": "integer" },
+        "reviewCount": { "type": "integer" },
+        "reportCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campus", "facultyCode", "facultyName", "totalPoints", "reviewCount", "reportCount", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Student account profile, Siswa Mail info, and WaterQuest progress."
+    },
+    "/users/{userId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/UserReviewHistory" },
+      "description": "Personal history of facility reviews submitted by the student."
+    },
+    "/users/{userId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/TechnicianReport" },
+      "description": "Personal history of technician maintenance reports submitted by the student."
+    },
+    "/facility_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/FacilityReview" },
+      "description": "Campus-wide facility reviews displayed on map bottom sheets."
+    },
+    "/faculty_leaderboard/{facultyId}": {
+      "schema": { "$ref": "#/entities/FacultyLeaderboard" },
+      "description": "UM Faculty WaterQuest leaderboard totals."
+    }
+  }
+}

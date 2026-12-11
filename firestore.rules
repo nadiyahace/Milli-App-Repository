@@ -1,0 +1,228 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+             data.siswaEmail is string && data.siswaEmail.size() >= 5 && data.siswaEmail.size() <= 160 &&
+             (!('googleEmail' in data) || (data.googleEmail is string && data.googleEmail.size() <= 160)) &&
+             data.faculty is string && data.faculty.size() >= 2 && data.faculty.size() <= 120 &&
+             data.matricNumber is string && data.matricNumber.size() >= 1 && data.matricNumber.size() <= 32 &&
+             data.points is int && data.points >= 0 && data.points <= 100000 &&
+             data.completedMissionIds is list && data.completedMissionIds.size() <= 50 &&
+             (data.completedMissionIds.size() == 0 || data.completedMissionIds[0] is string) &&
+             data.claimedRewardIds is list && data.claimedRewardIds.size() <= 50 &&
+             (data.claimedRewardIds.size() == 0 || data.claimedRewardIds[0] is string);
+    }
+
+    function isValidReviewRecord(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.facilityId is string && data.facilityId.size() >= 1 && data.facilityId.size() <= 128 &&
+             data.facilityName is string && data.facilityName.size() >= 1 && data.facilityName.size() <= 160 &&
+             data.facultyName is string && data.facultyName.size() >= 2 && data.facultyName.size() <= 120 &&
+             data.facilityType in ['RESTROOM', 'DISPENSER'] &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 1000;
+    }
+
+    function isValidFacilityReview(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.campus == 'UM' &&
+             data.facilityId is string && data.facilityId.size() >= 1 && data.facilityId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+             data.authorFaculty is string && data.authorFaculty.size() >= 2 && data.authorFaculty.size() <= 120 &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 1000;
+    }
+
+    function isValidTechnicianReport(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.facultyName is string && data.facultyName.size() >= 2 && data.facultyName.size() <= 120 &&
+             data.facilityType in ['RESTROOM', 'DISPENSER'] &&
+             data.floorLocation is string && data.floorLocation.size() >= 1 && data.floorLocation.size() <= 160 &&
+             data.issueTags is list && data.issueTags.size() <= 10 &&
+             (data.issueTags.size() == 0 || data.issueTags[0] is string) &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 2000 &&
+             data.emailDraft is string && data.emailDraft.size() >= 1 && data.emailDraft.size() <= 6000 &&
+             data.recipientEmail is string && data.recipientEmail.size() >= 5 && data.recipientEmail.size() <= 160 &&
+             data.status in ['submitted', 'in_review', 'resolved'];
+    }
+
+    function isValidFacultyLeaderboard(data) {
+      return data.campus == 'UM' &&
+             data.facultyCode is string && data.facultyCode.size() >= 2 && data.facultyCode.size() <= 20 &&
+             data.facultyName is string && data.facultyName.size() >= 2 && data.facultyName.size() <= 120 &&
+             data.totalPoints is int && data.totalPoints >= 0 && data.totalPoints <= 10000000 &&
+             data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 1000000 &&
+             data.reportCount is int && data.reportCount >= 0 && data.reportCount <= 1000000;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'siswaEmail', 'faculty', 'matricNumber', 'points', 'completedMissionIds', 'claimedRewardIds', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'siswaEmail', 'googleEmail', 'faculty', 'matricNumber', 'points', 'completedMissionIds', 'claimedRewardIds', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'siswaEmail', 'faculty', 'matricNumber', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['points', 'completedMissionIds', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['points', 'claimedRewardIds', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['points', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /reviews/{reviewId} {
+        allow get: if isOwner(userId) && isValidId(reviewId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(reviewId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'facilityId', 'facilityName', 'facultyName', 'facilityType', 'rating', 'comment', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'facilityId', 'facilityName', 'facultyName', 'facilityType', 'rating', 'comment', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         isValidReviewRecord(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(reviewId);
+      }
+
+      match /reports/{reportId} {
+        allow get: if isOwner(userId) && isValidId(reportId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(reportId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'facultyName', 'facilityType', 'floorLocation', 'issueTags', 'description', 'emailDraft', 'recipientEmail', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'facultyName', 'facilityType', 'floorLocation', 'issueTags', 'description', 'emailDraft', 'recipientEmail', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         isValidTechnicianReport(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(reportId) &&
+                         isValidTechnicianReport(incoming()) &&
+                         existing().status != 'resolved' &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(reportId);
+      }
+    }
+
+    match /facility_reviews/{reviewId} {
+      allow get: if isSignedIn() && isValidId(reviewId);
+      allow list: if isSignedIn() && resource.data.campus == 'UM';
+
+      allow create: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().campus == 'UM' &&
+                       incoming().keys().hasAll(['userId', 'campus', 'facilityId', 'authorName', 'authorFaculty', 'rating', 'comment', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'campus', 'facilityId', 'authorName', 'authorFaculty', 'rating', 'comment', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidFacilityReview(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       existing().userId == request.auth.uid &&
+                       isValidFacilityReview(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().campus == existing().campus &&
+                       incoming().facilityId == existing().facilityId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(reviewId) && existing().userId == request.auth.uid;
+    }
+
+    match /faculty_leaderboard/{facultyId} {
+      allow get: if isSignedIn() && isValidId(facultyId);
+      allow list: if isSignedIn() && resource.data.campus == 'UM';
+
+      allow create: if isSignedIn() &&
+                       isValidId(facultyId) &&
+                       incoming().campus == 'UM' &&
+                       incoming().keys().hasAll(['campus', 'facultyCode', 'facultyName', 'totalPoints', 'reviewCount', 'reportCount', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['campus', 'facultyCode', 'facultyName', 'totalPoints', 'reviewCount', 'reportCount', 'updatedAt']) &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidFacultyLeaderboard(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(facultyId) &&
+                       isValidFacultyLeaderboard(incoming()) &&
+                       incoming().campus == existing().campus &&
+                       incoming().facultyCode == existing().facultyCode &&
+                       incoming().facultyName == existing().facultyName &&
+                       incoming().totalPoints >= existing().totalPoints &&
+                       incoming().totalPoints <= existing().totalPoints + 500 &&
+                       incoming().reviewCount >= existing().reviewCount &&
+                       incoming().reviewCount <= existing().reviewCount + 1 &&
+                       incoming().reportCount >= existing().reportCount &&
+                       incoming().reportCount <= existing().reportCount + 1 &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['totalPoints', 'reviewCount', 'reportCount', 'updatedAt']);
+
+      allow delete: if false;
+    }
+  }
+}

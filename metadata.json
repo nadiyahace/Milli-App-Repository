@@ -1,0 +1,6 @@
+{
+  "name": "Mili",
+  "description": "University of Malaya smart campus water dispenser and restroom finder, student review, WaterQuest gamification, and AI technician report app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

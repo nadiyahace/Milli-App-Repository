@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Mili</string>
+    <string name="tagline">UM Smart Campus Water &amp; Sanitation</string>
+    <string name="login_subtitle">Sign in with your Universiti Malaya Siswa Mail</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_maps">Maps</string>
+    <string name="nav_activities">Activities</string>
+    <string name="nav_profile">Profile</string>
+    <string name="nav_report">Report</string>
+    <string name="restroom_map_title">Restroom Map</string>
+    <string name="restroom_map_subtitle">Pick the nearest, cleanest one for you!</string>
+    <string name="dispenser_map_title">Dispenser Map</string>
+    <string name="dispenser_map_subtitle">Thirsty? Let us guide you to the closest working refill!</string>
+    <string name="report_prompt_title">Broken dispenser or messy stall?</string>
+    <string name="report_prompt_cta">Report to Technician</string>
+</resources>
