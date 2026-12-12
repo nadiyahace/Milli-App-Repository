@@ -2,6 +2,7 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -207,6 +208,7 @@ private fun MiliRootApp() {
                     demoStudent = null
                     pendingSiswaEmail = ""
                     pendingFullName = ""
+                    pendingRole = "student"
                     if (signedInUser != null) {
                         signOut(
                             credentialManager = credentialManager,
@@ -266,7 +268,8 @@ private fun AuthenticatedMiliShell(
                 googleEmail = demoStudent.siswaEmail,
                 facultyName = demoStudent.facultyName,
                 matricNumber = demoStudent.matricNumber,
-                role = demoStudent.role
+                role = demoStudent.role,
+                allowRoleRepair = true
             )
         } else if (firebaseUser != null) {
             val chosenEmail = if (UmCampusData.isValidUmEmail(pendingSiswaEmail)) {
@@ -286,6 +289,8 @@ private fun AuthenticatedMiliShell(
             } else {
                 "student"
             }
+            val isDemoAccount = (UmCampusData.sampleGoogleAccounts + UmCampusData.sampleTechnicianAccounts)
+                .any { it.siswaEmail.equals(chosenEmail, ignoreCase = true) }
 
             viewModel.initializeStudentProfile(
                 fullName = chosenName,
@@ -293,7 +298,8 @@ private fun AuthenticatedMiliShell(
                 googleEmail = firebaseUser.email.orEmpty(),
                 facultyName = chosenFaculty,
                 matricNumber = matric,
-                role = chosenRole
+                role = chosenRole,
+                allowRoleRepair = isDemoAccount
             )
         }
     }
@@ -335,6 +341,10 @@ private fun AuthenticatedMiliShell(
     val currentDestination = backStackEntry?.destination
 
     val isReportRoute = currentDestination?.hasRoute<ReportRoute>() == true
+    val isTabRoot = currentDestination?.hasRoute<HomeRoute>() == true ||
+        currentDestination?.hasRoute<MapsRoute>() == true ||
+        currentDestination?.hasRoute<ActivitiesRoute>() == true ||
+        currentDestination?.hasRoute<ProfileRoute>() == true
     val selectedTab = when {
         currentDestination?.hasRoute<MapsRoute>() == true -> MainTab.MAPS
         currentDestination?.hasRoute<ActivitiesRoute>() == true -> MainTab.ACTIVITIES
@@ -356,6 +366,10 @@ private fun AuthenticatedMiliShell(
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    BackHandler(enabled = isTabRoot && selectedTab != MainTab.HOME) {
+        navigateToTab(MainTab.HOME)
     }
 
     val openReportFlow: (CampusFacilityPin?) -> Unit = { pin ->
@@ -543,7 +557,9 @@ private fun AuthenticatedMiliShell(
                         composable<NotificationsRoute> {
                             NotificationsScreen(
                                 notifications = notifications,
-                                onMarkRead = { id -> viewModel.markNotificationRead(id) }
+                                reports = sharedReports,
+                                onMarkRead = { id -> viewModel.markNotificationRead(id) },
+                                onBack = { navController.popBackStack() }
                             )
                         }
 
@@ -607,6 +623,9 @@ private fun TechnicianMiliShell(
 ) {
     val navController = androidx.navigation.compose.rememberNavController()
     var selectedTab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(TechnicianTab.REPORTS) }
+    androidx.activity.compose.BackHandler(enabled = selectedTab != TechnicianTab.REPORTS) {
+        selectedTab = TechnicianTab.REPORTS
+    }
 
     androidx.compose.material3.Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(hostState = snackbarHostState) },
@@ -628,6 +647,7 @@ private fun TechnicianMiliShell(
             )
             TechnicianTab.NOTIFICATIONS -> NotificationsScreen(
                 notifications = notifications,
+                reports = sharedReports,
                 onMarkRead = { id -> viewModel.markNotificationRead(id) }
             )
             TechnicianTab.PROFILE -> com.example.ui.profile.ProfileScreen(

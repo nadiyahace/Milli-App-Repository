@@ -18,8 +18,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,19 +37,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Notification
+import com.example.data.model.TechnicianReport
+import com.example.data.model.ReportStatus
 import com.example.ui.theme.MiliBlushBg
 import com.example.ui.theme.MiliCreamYellow
 import com.example.ui.theme.MiliDeepOcean
 import com.example.ui.theme.MiliInkMuted
 import com.example.ui.theme.MiliPinkCard
 import com.example.ui.theme.MiliRoseAccent
+import com.example.ui.theme.MiliTealPrimary
 
 @Composable
 fun NotificationsScreen(
     notifications: List<Notification>,
+    reports: List<TechnicianReport> = emptyList(),
     onMarkRead: (String) -> Unit,
+    onBack: (() -> Unit)? = null,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 100.dp)
 ) {
+    onBack?.let { BackHandler(onBack = it) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -63,11 +75,32 @@ fun NotificationsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(
-                    text = "Notifications",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MiliRoseAccent
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (onBack != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MiliTealPrimary,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                    }
+                    Text(
+                        text = "Notifications",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MiliRoseAccent
+                    )
+                }
             }
             if (notifications.isEmpty()) {
                 item {
@@ -103,9 +136,10 @@ fun NotificationsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MiliInkMuted
                         )
-                        if (n.relatedReportId.isNotBlank()) {
+                        val relatedReport = reports.firstOrNull { it.id == n.relatedReportId }
+                        if (relatedReport != null) {
                             Text(
-                                text = "Report: ${n.relatedReportId}",
+                                text = "${relatedReport.facilityType} • ${relatedReport.floorLocation} • ${ReportStatus.fromStored(relatedReport.status).label}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MiliDeepOcean
                             )

@@ -235,12 +235,12 @@ fun LoginScreen(
                         }
                         Column {
                             Text(
-                                text = "UM Siswa Mail Login",
+                                text = if (selectedRole == "technician") "UM Staff Mail Login" else "UM Siswa Mail Login",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MiliInkDark
                             )
                             Text(
-                                text = "Use @siswa.um.edu.my or @staff.um.edu.my",
+                                text = if (selectedRole == "technician") "Use @staff.um.edu.my" else "Use @siswa.um.edu.my",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MiliInkMuted
                             )
@@ -250,7 +250,7 @@ fun LoginScreen(
                     OutlinedTextField(
                         value = fullName,
                         onValueChange = { fullName = it },
-                        label = { Text("Student Name") },
+                        label = { Text(if (selectedRole == "technician") "Staff Name" else "Student Name") },
                         placeholder = { Text("e.g., Nadiyah Aqilah") },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
@@ -272,8 +272,8 @@ fun LoginScreen(
                                 selectedFaculty = UmCampusData.inferFacultyFromEmail(it)
                             }
                         },
-                        label = { Text("UM Siswa Mail") },
-                        placeholder = { Text("24211204@siswa.um.edu.my") },
+                        label = { Text(if (selectedRole == "technician") "UM Staff Mail" else "UM Siswa Mail") },
+                        placeholder = { Text(if (selectedRole == "technician") "name@staff.um.edu.my" else "24211204@siswa.um.edu.my") },
                         leadingIcon = {
                             Icon(Icons.Default.Email, contentDescription = null, tint = MiliTealPrimary)
                         },
@@ -281,7 +281,7 @@ fun LoginScreen(
                         singleLine = true,
                         isError = email.isNotBlank() && !UmCampusData.isValidUmEmail(email),
                         supportingText = if (email.isNotBlank() && !UmCampusData.isValidUmEmail(email)) {
-                            { Text("Only @siswa.um.edu.my or @staff.um.edu.my emails are allowed") }
+                            { Text(if (selectedRole == "technician") "Only @staff.um.edu.my emails are allowed" else "Only @siswa.um.edu.my emails are allowed") }
                         } else null,
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -299,7 +299,7 @@ fun LoginScreen(
                             password = it
                             if (validationError != null) validationError = null
                         },
-                        label = { Text("Siswa Password") },
+                        label = { Text(if (selectedRole == "technician") "Password" else "Siswa Password") },
                         placeholder = { Text("Enter any password") },
                         leadingIcon = {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = MiliTealPrimary)
@@ -407,10 +407,13 @@ fun LoginScreen(
                             val cleanEmail = email.trim().lowercase()
                             when {
                                 !UmCampusData.isValidUmEmail(cleanEmail) -> {
-                                    validationError = "Please enter a valid UM Siswa Mail ending in @siswa.um.edu.my or @um.edu.my."
+                                    validationError = "Please enter a valid UM Mail ending in @siswa.um.edu.my or @staff.um.edu.my."
+                                }
+                                selectedRole == "student" && !cleanEmail.endsWith("@siswa.um.edu.my") -> {
+                                    validationError = "Student login requires a Siswa Mail ending in @siswa.um.edu.my."
                                 }
                                 selectedRole == "technician" && !UmCampusData.isStaffEmail(cleanEmail) -> {
-                                    validationError = "UM Staff login requires a staff email ending in @um.edu.my."
+                                    validationError = "UM Staff login requires a staff email ending in @staff.um.edu.my."
                                 }
                                 password.isBlank() -> {
                                     validationError = "Please enter your password to sign in."
@@ -449,7 +452,7 @@ fun LoginScreen(
                             .testTag("login_siswa_button")
                     ) {
                         Text(
-                            text = "Sign In with Siswa Mail",
+                            text = if (selectedRole == "technician") "Sign In with Staff Mail" else "Sign In with Siswa Mail",
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
@@ -493,7 +496,7 @@ fun LoginScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Continue with Google (Siswa Mail)",
+                            text = if (selectedRole == "technician") "Continue with Google (Staff Mail)" else "Continue with Google (Siswa Mail)",
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
@@ -510,11 +513,27 @@ fun LoginScreen(
             accounts = pickerAccounts,
             isLoadingDeviceAuth = isDeviceGoogleLoading,
             onSelectSampleAccount = { account ->
+                val emailOk = if (selectedRole == "student") {
+                    account.siswaEmail.trim().lowercase().endsWith("@siswa.um.edu.my")
+                } else {
+                    UmCampusData.isStaffEmail(account.siswaEmail)
+                }
+                if (!emailOk) {
+                    validationError = if (selectedRole == "student") {
+                        "Student login requires a Siswa Mail ending in @siswa.um.edu.my."
+                    } else {
+                        "UM Staff login requires a staff email ending in @staff.um.edu.my."
+                    }
+                    showGooglePicker = false
+                    return@onSelectSampleAccount
+                }
                 showGooglePicker = false
                 onPendingStudentInfoChanged(account.siswaEmail, account.fullName, account.facultyName, account.role)
-                // Sign in via Firebase Auth (anonymous) so Firestore rules (request.auth) apply
+                // Sign in via Firebase Auth (anonymous) so Firestore rules (request.auth) apply.
+                // Sign out first so each demo login gets a fresh Firebase identity.
                 scope.launch {
                     try {
+                        Firebase.auth.signOut()
                         Firebase.auth.signInAnonymously().await()
                         onAuthSuccess()
                     } catch (e: Exception) {

@@ -191,7 +191,8 @@ class MiliRepository(
         googleEmail: String,
         facultyName: String,
         matricNumber: String,
-        role: String = "student"
+        role: String = "student",
+        allowRoleRepair: Boolean = false
     ): Result<Unit> {
         val safeName = fullName.trim().ifBlank { "UM Student" }.take(100)
         val safeGoogleEmail = googleEmail.trim().take(160)
@@ -203,7 +204,8 @@ class MiliRepository(
         val safeMatric = matricNumber.trim().ifBlank { UmCampusData.inferMatricFromEmail(safeEmail) }.take(32)
 
         if (!useFirestore()) {
-            if (localProfileFlow.value == null) {
+            val current = localProfileFlow.value
+            if (current == null) {
                 localProfileFlow.value = UserProfile(
                     id = safeMatric,
                     userId = safeMatric,
@@ -219,6 +221,8 @@ class MiliRepository(
                     createdAt = Timestamp.now(),
                     updatedAt = Timestamp.now()
                 )
+            } else if (allowRoleRepair && current.role != role) {
+                localProfileFlow.value = current.copy(role = role, updatedAt = Timestamp.now())
             }
             return Result.success(Unit)
         }
@@ -232,7 +236,14 @@ class MiliRepository(
         return try {
             val userRef = db.collection("users").document(uid)
             val existing = userRef.get().await()
-            if (!existing.exists()) {
+            val existingRole = existing.getString("role")
+            if (existing.exists() && allowRoleRepair && existingRole != null && existingRole != role) {
+                // Demo account role repair: delete stale profile then recreate with correct role.
+                // Role is immutable for real users via update rules; delete+create is owner-allowed.
+                userRef.delete().await()
+            }
+            val shouldCreate = !existing.exists() || (allowRoleRepair && existingRole != null && existingRole != role)
+            if (shouldCreate) {
                 val payload = mapOf(
                     "userId" to uid,
                     "fullName" to safeName,

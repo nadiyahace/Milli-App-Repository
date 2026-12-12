@@ -131,7 +131,8 @@ class MiliViewModel(
         googleEmail: String,
         facultyName: String,
         matricNumber: String,
-        role: String = "student"
+        role: String = "student",
+        allowRoleRepair: Boolean = false
     ) {
         viewModelScope.launch {
             val result = repository.ensureUserProfileAndLeaderboard(
@@ -140,7 +141,8 @@ class MiliViewModel(
                 googleEmail = googleEmail,
                 facultyName = facultyName,
                 matricNumber = matricNumber,
-                role = role
+                role = role,
+                allowRoleRepair = allowRoleRepair
             )
             result.onFailure { err ->
                 _actionMessage.value = err.localizedMessage ?: "Failed to initialize profile."

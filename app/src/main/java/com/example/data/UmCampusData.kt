@@ -467,13 +467,14 @@ object UmCampusData {
 
     fun isValidUmEmail(email: String): Boolean {
         val trimmed = email.trim().lowercase()
-        val emailRegex = Regex("^[a-z0-9._%+\\-]+@(siswa\\.um\\.edu\\.my|um\\.edu\\.my)$")
+        val emailRegex = Regex("^[a-z0-9._%+\\-]+@(siswa\\.um\\.edu\\.my|staff\\.um\\.edu\\.my|um\\.edu\\.my)$")
         return emailRegex.matches(trimmed)
     }
 
     fun isStaffEmail(email: String): Boolean {
         val trimmed = email.trim().lowercase()
-        return trimmed.endsWith("@um.edu.my") && !trimmed.endsWith("@siswa.um.edu.my")
+        return (trimmed.endsWith("@um.edu.my") && !trimmed.endsWith("@siswa.um.edu.my")) ||
+            trimmed.endsWith("@staff.um.edu.my")
     }
 
     fun inferMatricFromEmail(email: String): String {
