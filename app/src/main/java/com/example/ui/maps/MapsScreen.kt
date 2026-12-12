@@ -94,6 +94,7 @@ import com.example.ui.theme.MiliInkMuted
 import com.example.ui.theme.MiliPinkCard
 import com.example.ui.theme.MiliTealGlow
 import com.example.ui.theme.MiliTealLight
+import com.example.ui.theme.MiliStatusMaintFg
 import com.example.ui.theme.MiliTealPrimary
 import com.example.ui.viewmodel.MapsGroundingUiState
 import java.text.SimpleDateFormat
@@ -498,7 +499,7 @@ fun MapsScreen(
                                 Text(recommendationState.message, style = MaterialTheme.typography.bodySmall, color = Color.White)
                             }
                             is com.example.data.ai.FacilityRecommendationUiState.Error -> {
-                                Text(recommendationState.message, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFE5EA))
+                                Text(recommendationState.message, style = MaterialTheme.typography.bodySmall, color = MiliStatusMaintFg)
                             }
                             else -> Unit
                         }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.GeminiAiRepository
 import com.example.data.MapsGroundingResult
 import com.example.data.ai.FacilityRecommender
+import com.example.data.ai.PredictiveInsights
 import com.example.data.ai.FacilityRecommendationUiState
 import com.example.data.ai.ReportEmailGenerator
 import com.example.data.ai.ReportEmailInput
@@ -116,7 +117,13 @@ class MiliViewModel(
     private val _recommendationState = MutableStateFlow<FacilityRecommendationUiState>(FacilityRecommendationUiState.Idle)
     val recommendationState: StateFlow<FacilityRecommendationUiState> = _recommendationState.asStateFlow()
 
+    private val _insightsState = MutableStateFlow<PredictiveInsights.InsightsUiState>(PredictiveInsights.InsightsUiState.Idle)
+    val insightsState: StateFlow<PredictiveInsights.InsightsUiState> = _insightsState.asStateFlow()
+    private var insightsCache: Pair<PredictiveInsights.InsightsUiState.Success, Long>? = null
+    private var lastInsightsReportsHash: Int = 0
+
     private val recommendationCache = mutableMapOf<String, Pair<FacilityRecommendationUiState.Success, Long>>()
+    private var lastRecommendationReportsHash: Int = 0
 
     private val _actionMessage = MutableStateFlow<String?>(null)
     val actionMessage: StateFlow<String?> = _actionMessage.asStateFlow()
@@ -322,6 +329,41 @@ class MiliViewModel(
         }
     }
 
+    fun requestInsights() {
+        val openReports = (sharedReportsState.value as? UiState.Success)?.data.orEmpty()
+        val hash = openReports.hashCode()
+        if (hash != lastInsightsReportsHash) {
+            insightsCache = null
+            lastInsightsReportsHash = hash
+        }
+        val now = System.currentTimeMillis()
+        val cached = insightsCache
+        if (cached != null && now - cached.second < 5 * 60 * 1000L) {
+            _insightsState.value = cached.first
+            return
+        }
+        _insightsState.value = PredictiveInsights.InsightsUiState.Loading
+        viewModelScope.launch {
+            try {
+                val (disp, freq, sample) = PredictiveInsights.analyze(openReports, UmCampusData.facilityPins)
+                val state = if (disp.isEmpty() && freq.isEmpty()) {
+                    PredictiveInsights.InsightsUiState.Empty("No insights available yet.")
+                } else {
+                    PredictiveInsights.InsightsUiState.Success(disp, freq, sample)
+                }
+                if (state is PredictiveInsights.InsightsUiState.Success) {
+                    insightsCache = state to now
+                }
+                _insightsState.value = state
+            } catch (e: Exception) {
+                Log.e(TAG, "Insights failed", e)
+                _insightsState.value = PredictiveInsights.InsightsUiState.Error(
+                    e.localizedMessage ?: "Could not load insights."
+                )
+            }
+        }
+    }
+
     fun clearMapsGrounding() {
         _mapsGroundingState.value = MapsGroundingUiState.Idle
     }
@@ -334,6 +376,11 @@ class MiliViewModel(
             return
         }
         val openReports = (sharedReportsState.value as? UiState.Success)?.data.orEmpty()
+        val hash = openReports.hashCode()
+        if (hash != lastRecommendationReportsHash) {
+            recommendationCache.clear()
+            lastRecommendationReportsHash = hash
+        }
         if (!FacilityRecommender.isFaulty(pin, openReports)) {
             _recommendationState.value = FacilityRecommendationUiState.Idle
             return

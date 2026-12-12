@@ -30,9 +30,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,15 +46,19 @@ import com.example.ui.theme.MiliInkDark
 import com.example.ui.theme.MiliInkMuted
 import com.example.ui.theme.MiliPinkCard
 import com.example.ui.theme.MiliRoseAccent
+import com.example.ui.theme.MiliStatusMaintFg
 
 @Composable
 fun TechnicianHomeScreen(
     reports: List<TechnicianReport>,
     unreadCount: Int,
+    insightsState: com.example.data.ai.PredictiveInsights.InsightsUiState = com.example.data.ai.PredictiveInsights.InsightsUiState.Idle,
+    onRequestInsights: () -> Unit = {},
     onOpenNotifications: () -> Unit,
     onStatusChange: (TechnicianReport, String) -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 100.dp)
 ) {
+    LaunchedEffect(Unit) { onRequestInsights() }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -105,6 +111,50 @@ fun TechnicianHomeScreen(
                     }
                 }
             }
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Insights${if ((insightsState as? com.example.data.ai.PredictiveInsights.InsightsUiState.Success)?.sampleData == true) " (Sample data)" else ""}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MiliInkDark,
+                            fontWeight = FontWeight.Bold
+                        )
+                        when (insightsState) {
+                            is com.example.data.ai.PredictiveInsights.InsightsUiState.Loading -> {
+                                Text("Loading insights...", style = MaterialTheme.typography.bodySmall, color = MiliInkMuted)
+                            }
+                            is com.example.data.ai.PredictiveInsights.InsightsUiState.Success -> {
+                                if (insightsState.dispensersRunOut.isNotEmpty()) {
+                                    Text("Dispensers may run out soon:", style = MaterialTheme.typography.labelMedium, color = MiliDeepOcean)
+                                    insightsState.dispensersRunOut.forEach { i ->
+                                        Text("• ${i.facilityName}: ${i.reason}", style = MaterialTheme.typography.bodySmall, color = MiliInkDark)
+                                    }
+                                }
+                                if (insightsState.frequentProblems.isNotEmpty()) {
+                                    Text("Frequent problems:", style = MaterialTheme.typography.labelMedium, color = MiliDeepOcean)
+                                    insightsState.frequentProblems.forEach { i ->
+                                        Text("• ${i.facilityName}: ${i.reason}", style = MaterialTheme.typography.bodySmall, color = MiliInkDark)
+                                    }
+                                }
+                            }
+                            is com.example.data.ai.PredictiveInsights.InsightsUiState.Empty -> {
+                                Text(insightsState.message, style = MaterialTheme.typography.bodySmall, color = MiliInkMuted)
+                            }
+                            is com.example.data.ai.PredictiveInsights.InsightsUiState.Error -> {
+                                Text(insightsState.message, style = MaterialTheme.typography.bodySmall, color = MiliStatusMaintFg)
+                            }
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+
             if (reports.isEmpty()) {
                 item {
                     Text(

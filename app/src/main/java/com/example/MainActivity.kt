@@ -302,6 +302,7 @@ private fun AuthenticatedMiliShell(
     val emailDraftState by viewModel.emailDraftState.collectAsStateWithLifecycle()
     val mapsGroundingState by viewModel.mapsGroundingState.collectAsStateWithLifecycle()
     val recommendationState by viewModel.recommendationState.collectAsStateWithLifecycle()
+    val insightsState by viewModel.insightsState.collectAsStateWithLifecycle()
     val actionMessage by viewModel.actionMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(actionMessage) {
@@ -368,6 +369,8 @@ private fun AuthenticatedMiliShell(
             sharedReports = sharedReports,
             notifications = notifications,
             unreadNotifications = unreadNotifications,
+            insightsState = insightsState,
+            onRequestInsights = { viewModel.requestInsights() },
             onSignOut = onSignOut,
             snackbarHostState = snackbarHostState,
             scope = scope
@@ -588,6 +591,8 @@ private fun TechnicianMiliShell(
     sharedReports: List<com.example.data.model.TechnicianReport>,
     notifications: List<com.example.data.model.Notification>,
     unreadNotifications: Int,
+    insightsState: com.example.data.ai.PredictiveInsights.InsightsUiState,
+    onRequestInsights: () -> Unit,
     onSignOut: () -> Unit,
     snackbarHostState: androidx.compose.material3.SnackbarHostState,
     scope: kotlinx.coroutines.CoroutineScope
@@ -608,6 +613,8 @@ private fun TechnicianMiliShell(
             TechnicianTab.REPORTS -> TechnicianHomeScreen(
                 reports = sharedReports,
                 unreadCount = unreadNotifications,
+                insightsState = insightsState,
+                onRequestInsights = onRequestInsights,
                 onOpenNotifications = { selectedTab = TechnicianTab.NOTIFICATIONS },
                 onStatusChange = { report, status -> viewModel.updateReportStatus(report.id, report.userId, status) }
             )
