@@ -565,38 +565,32 @@ class MiliRepository(
                 .collection("reports").document(reportId)
                 .set(payload).await()
 
-            runCatching {
-                db.collection("reports").document(reportId).set(payload).await()
-            }
+            db.collection("reports").document(reportId).set(payload).await()
 
-            runCatching {
-                db.collection("notifications").add(
-                    mapOf(
-                        "recipientUserId" to uid,
-                        "recipientRole" to "",
-                        "type" to "report_submitted",
-                        "title" to "Report submitted",
-                        "body" to "Your report for ${facultyName} has been submitted.",
-                        "relatedReportId" to reportId,
-                        "read" to false,
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
-            runCatching {
-                db.collection("notifications").add(
-                    mapOf(
-                        "recipientRole" to "technician",
-                        "recipientUserId" to "",
-                        "type" to "new_report",
-                        "title" to "New campus report",
-                        "body" to "${facultyName}: ${description.trim().take(80)}",
-                        "relatedReportId" to reportId,
-                        "read" to false,
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
+            db.collection("notifications").add(
+                mapOf(
+                    "recipientUserId" to uid,
+                    "recipientRole" to "",
+                    "type" to "report_submitted",
+                    "title" to "Report submitted",
+                    "body" to "Your report for ${facultyName} has been submitted.",
+                    "relatedReportId" to reportId,
+                    "read" to false,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            db.collection("notifications").add(
+                mapOf(
+                    "recipientRole" to "technician",
+                    "recipientUserId" to "",
+                    "type" to "new_report",
+                    "title" to "New Campus Report",
+                    "body" to "${facultyName}: ${description.trim().take(80)}",
+                    "relatedReportId" to reportId,
+                    "read" to false,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
 
             Result.success(Unit)
         } catch (e: CancellationException) {

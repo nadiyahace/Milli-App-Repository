@@ -137,8 +137,8 @@ object PredictiveInsights {
     }
 
     suspend fun analyze(reports: List<TechnicianReport>, facilities: List<CampusFacilityPin>): Triple<List<InsightItem>, List<InsightItem>, Boolean> {
-        val useSample = reports.size < 3
-        val sourceReports = if (useSample) DemoReportData.sampleReports else reports
+        val useSample = false
+        val sourceReports = reports
         val metrics = buildMetrics(sourceReports, facilities)
         if (metrics.isEmpty()) return Triple(emptyList(), emptyList(), useSample)
 
