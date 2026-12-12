@@ -95,8 +95,13 @@ class MiliViewModel(
     val sharedReportsState: StateFlow<UiState<List<TechnicianReport>>> =
         repository.observeSharedReports().toUiStateFlow()
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val notificationsState: StateFlow<UiState<List<Notification>>> =
-        repository.observeNotifications(currentUserId).toUiStateFlow()
+        repository.observeUserProfile(currentUserId)
+            .flatMapLatest { profile ->
+                repository.observeNotifications(currentUserId, profile?.role == "technician")
+            }
+            .toUiStateFlow()
 
     val leaderboardState: StateFlow<UiState<List<FacultyLeaderboardEntry>>> =
         repository.observeFacultyLeaderboard().toUiStateFlow()

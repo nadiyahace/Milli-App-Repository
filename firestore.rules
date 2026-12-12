@@ -69,7 +69,7 @@ service cloud.firestore {
     }
 
     function isValidTechnicianReport(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.facultyName is string && data.facultyName.size() >= 2 && data.facultyName.size() <= 120 &&
              data.facilityType in ['RESTROOM', 'DISPENSER'] &&
              data.floorLocation is string && data.floorLocation.size() >= 1 && data.floorLocation.size() <= 160 &&

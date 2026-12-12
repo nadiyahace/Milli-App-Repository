@@ -136,18 +136,32 @@ class MiliRepository(
             }
     }
 
-    fun observeNotifications(userId: String): Flow<List<com.example.data.model.Notification>> {
+    fun observeNotifications(userId: String, includeTechnician: Boolean = false): Flow<List<com.example.data.model.Notification>> {
         if (!useFirestore()) return localNotificationsFlow
-        // Merge recipientUserId == uid and recipientRole == technician
-        return kotlinx.coroutines.flow.combine(
-            db.collection("notifications").whereEqualTo("recipientUserId", userId).snapshots(),
-            db.collection("notifications").whereEqualTo("recipientRole", "technician").snapshots()
-        ) { a, b ->
-            val list = (a.toObjects(com.example.data.model.Notification::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) +
-                b.toObjects(com.example.data.model.Notification::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE))
-                .distinctBy { it.id }
-                .sortedByDescending { it.createdAt?.seconds ?: 0L }
-            list
+        val ownFlow = db.collection("notifications")
+            .whereEqualTo("recipientUserId", userId)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    com.example.data.model.Notification::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }
+        if (!includeTechnician) {
+            return ownFlow
+        }
+        // Technicians also receive notifications addressed to the technician role.
+        val technicianFlow = db.collection("notifications")
+            .whereEqualTo("recipientRole", "technician")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    com.example.data.model.Notification::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }
+        return kotlinx.coroutines.flow.combine(ownFlow, technicianFlow) { a, b ->
+            (a + b).distinctBy { it.id }.sortedByDescending { it.createdAt?.seconds ?: 0L }
         }
     }
 
@@ -517,7 +531,7 @@ class MiliRepository(
                     id = "notif_${reportId}",
                     recipientRole = "technician",
                     type = "new_report",
-                    title = "New campus report",
+                    title = "New Campus Report",
                     body = "${facultyName}: ${description.take(80)}",
                     relatedReportId = reportId,
                     read = false,

@@ -648,7 +648,8 @@ private fun TechnicianMiliShell(
             TechnicianTab.NOTIFICATIONS -> NotificationsScreen(
                 notifications = notifications,
                 reports = sharedReports,
-                onMarkRead = { id -> viewModel.markNotificationRead(id) }
+                onMarkRead = { id -> viewModel.markNotificationRead(id) },
+                onBack = { selectedTab = TechnicianTab.REPORTS }
             )
             TechnicianTab.PROFILE -> com.example.ui.profile.ProfileScreen(
                 userProfile = (viewModel.userProfileState.value as? com.example.ui.viewmodel.UiState.Success)?.data,
