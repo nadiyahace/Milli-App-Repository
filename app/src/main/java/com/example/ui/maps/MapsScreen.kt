@@ -57,6 +57,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,8 @@ import java.util.Locale
 
 @Composable
 fun MapsScreen(
+    recommendationState: com.example.data.ai.FacilityRecommendationUiState = com.example.data.ai.FacilityRecommendationUiState.Idle,
+    onRequestRecommendation: (CampusFacilityPin) -> Unit = {},
     selectedFilter: FacilityType?,
     onFilterChange: (FacilityType?) -> Unit,
     selectedPin: CampusFacilityPin?,
@@ -118,6 +121,10 @@ fun MapsScreen(
         } else {
             UmCampusData.facilityPins.filter { it.type == selectedFilter }
         }
+    }
+
+    LaunchedEffect(selectedPin) {
+        selectedPin?.let { onRequestRecommendation(it) }
     }
 
     var sheetExpanded by remember { mutableStateOf(false) }
@@ -465,6 +472,35 @@ fun MapsScreen(
                                 text = "Report to Technician",
                                 style = MaterialTheme.typography.labelLarge
                             )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // AI Smart Recommendation (only shown for faulty/empty/dirty facilities)
+                        when (recommendationState) {
+                            is com.example.data.ai.FacilityRecommendationUiState.Loading -> {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Finding nearby alternatives...", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                                }
+                            }
+                            is com.example.data.ai.FacilityRecommendationUiState.Success -> {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Nearby alternatives", style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                                    recommendationState.candidates.forEach { c ->
+                                        Text("• ${c.name} (${c.facultyCode})", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                                    }
+                                    Text(recommendationState.explanation, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f))
+                                }
+                            }
+                            is com.example.data.ai.FacilityRecommendationUiState.Empty -> {
+                                Text(recommendationState.message, style = MaterialTheme.typography.bodySmall, color = Color.White)
+                            }
+                            is com.example.data.ai.FacilityRecommendationUiState.Error -> {
+                                Text(recommendationState.message, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFE5EA))
+                            }
+                            else -> Unit
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))

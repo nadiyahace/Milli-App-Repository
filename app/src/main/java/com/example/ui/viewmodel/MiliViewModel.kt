@@ -5,10 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.GeminiAiRepository
 import com.example.data.MapsGroundingResult
+import com.example.data.ai.FacilityRecommender
+import com.example.data.ai.FacilityRecommendationUiState
 import com.example.data.ai.ReportEmailGenerator
 import com.example.data.ai.ReportEmailInput
 import com.example.data.model.Notification
 import com.example.data.MiliRepository
+import com.example.data.UmCampusData
 import com.example.data.UmCampusData
 import com.example.data.model.CampusFacilityPin
 import com.example.data.model.EcoReward
@@ -109,6 +112,11 @@ class MiliViewModel(
 
     private val _mapsGroundingState = MutableStateFlow<MapsGroundingUiState>(MapsGroundingUiState.Idle)
     val mapsGroundingState: StateFlow<MapsGroundingUiState> = _mapsGroundingState.asStateFlow()
+
+    private val _recommendationState = MutableStateFlow<FacilityRecommendationUiState>(FacilityRecommendationUiState.Idle)
+    val recommendationState: StateFlow<FacilityRecommendationUiState> = _recommendationState.asStateFlow()
+
+    private val recommendationCache = mutableMapOf<String, Pair<FacilityRecommendationUiState.Success, Long>>()
 
     private val _actionMessage = MutableStateFlow<String?>(null)
     val actionMessage: StateFlow<String?> = _actionMessage.asStateFlow()
@@ -316,6 +324,44 @@ class MiliViewModel(
 
     fun clearMapsGrounding() {
         _mapsGroundingState.value = MapsGroundingUiState.Idle
+    }
+
+    fun requestFacilityRecommendation(pin: CampusFacilityPin) {
+        val now = System.currentTimeMillis()
+        val cached = recommendationCache[pin.id]
+        if (cached != null && now - cached.second < 5 * 60 * 1000L) {
+            _recommendationState.value = cached.first
+            return
+        }
+        val openReports = (sharedReportsState.value as? UiState.Success)?.data.orEmpty()
+        if (!FacilityRecommender.isFaulty(pin, openReports)) {
+            _recommendationState.value = FacilityRecommendationUiState.Idle
+            return
+        }
+        _recommendationState.value = FacilityRecommendationUiState.Loading
+        viewModelScope.launch {
+            try {
+                val result = FacilityRecommender.recommend(
+                    selected = pin,
+                    all = UmCampusData.facilityPins,
+                    openReports = openReports
+                )
+                val state = if (result.candidates.isEmpty()) {
+                    FacilityRecommendationUiState.Empty(result.explanation)
+                } else {
+                    FacilityRecommendationUiState.Success(result.candidates, result.explanation)
+                }
+                if (state is FacilityRecommendationUiState.Success) {
+                    recommendationCache[pin.id] = state to now
+                }
+                _recommendationState.value = state
+            } catch (e: Exception) {
+                Log.e(TAG, "Recommendation failed", e)
+                _recommendationState.value = FacilityRecommendationUiState.Error(
+                    e.localizedMessage ?: "Could not load recommendations."
+                )
+            }
+        }
     }
 
     private companion object {

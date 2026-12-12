@@ -301,6 +301,7 @@ private fun AuthenticatedMiliShell(
     val leaderboardState by viewModel.leaderboardState.collectAsStateWithLifecycle()
     val emailDraftState by viewModel.emailDraftState.collectAsStateWithLifecycle()
     val mapsGroundingState by viewModel.mapsGroundingState.collectAsStateWithLifecycle()
+    val recommendationState by viewModel.recommendationState.collectAsStateWithLifecycle()
     val actionMessage by viewModel.actionMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(actionMessage) {
@@ -476,6 +477,8 @@ private fun AuthenticatedMiliShell(
 
                         composable<MapsRoute> {
                             MapsScreen(
+                                recommendationState = recommendationState,
+                                onRequestRecommendation = { pin -> viewModel.requestFacilityRecommendation(pin) },
                                 selectedFilter = selectedMapFilter,
                                 onFilterChange = { selectedMapFilter = it },
                                 selectedPin = selectedMapPin,
