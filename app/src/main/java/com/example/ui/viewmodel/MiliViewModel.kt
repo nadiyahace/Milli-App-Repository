@@ -7,12 +7,12 @@ import com.example.data.GeminiAiRepository
 import com.example.data.MapsGroundingResult
 import com.example.data.ai.FacilityRecommender
 import com.example.data.ai.PredictiveInsights
+import com.example.data.ai.InsightsUiState
 import com.example.data.ai.FacilityRecommendationUiState
 import com.example.data.ai.ReportEmailGenerator
 import com.example.data.ai.ReportEmailInput
 import com.example.data.model.Notification
 import com.example.data.MiliRepository
-import com.example.data.UmCampusData
 import com.example.data.UmCampusData
 import com.example.data.model.CampusFacilityPin
 import com.example.data.model.EcoReward
@@ -96,14 +96,7 @@ class MiliViewModel(
         repository.observeSharedReports().toUiStateFlow()
 
     val notificationsState: StateFlow<UiState<List<Notification>>> =
-        userProfileState.flatMapLatest { profile ->
-            val isTech = (profile as? UiState.Success)?.data?.role == "technician"
-            repository.observeNotifications(currentUserId, isTech).toUiStateFlow()
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = UiState.Loading
-        )
+        repository.observeNotifications(currentUserId).toUiStateFlow()
 
     val leaderboardState: StateFlow<UiState<List<FacultyLeaderboardEntry>>> =
         repository.observeFacultyLeaderboard().toUiStateFlow()
@@ -117,9 +110,9 @@ class MiliViewModel(
     private val _recommendationState = MutableStateFlow<FacilityRecommendationUiState>(FacilityRecommendationUiState.Idle)
     val recommendationState: StateFlow<FacilityRecommendationUiState> = _recommendationState.asStateFlow()
 
-    private val _insightsState = MutableStateFlow<PredictiveInsights.InsightsUiState>(PredictiveInsights.InsightsUiState.Idle)
-    val insightsState: StateFlow<PredictiveInsights.InsightsUiState> = _insightsState.asStateFlow()
-    private var insightsCache: Pair<PredictiveInsights.InsightsUiState.Success, Long>? = null
+    private val _insightsState = MutableStateFlow<InsightsUiState>(InsightsUiState.Idle)
+    val insightsState: StateFlow<InsightsUiState> = _insightsState.asStateFlow()
+    private var insightsCache: Pair<InsightsUiState.Success, Long>? = null
     private var lastInsightsReportsHash: Int = 0
 
     private val recommendationCache = mutableMapOf<String, Pair<FacilityRecommendationUiState.Success, Long>>()
@@ -342,22 +335,22 @@ class MiliViewModel(
             _insightsState.value = cached.first
             return
         }
-        _insightsState.value = PredictiveInsights.InsightsUiState.Loading
+        _insightsState.value = InsightsUiState.Loading
         viewModelScope.launch {
             try {
                 val (disp, freq, sample) = PredictiveInsights.analyze(openReports, UmCampusData.facilityPins)
-                val state = if (disp.isEmpty() && freq.isEmpty()) {
-                    PredictiveInsights.InsightsUiState.Empty("No insights available yet.")
+                val state: InsightsUiState = if (disp.isEmpty() && freq.isEmpty()) {
+                    InsightsUiState.Empty("No insights available yet.")
                 } else {
-                    PredictiveInsights.InsightsUiState.Success(disp, freq, sample)
+                    InsightsUiState.Success(disp, freq, sample)
                 }
-                if (state is PredictiveInsights.InsightsUiState.Success) {
+                if (state is InsightsUiState.Success) {
                     insightsCache = state to now
                 }
                 _insightsState.value = state
             } catch (e: Exception) {
                 Log.e(TAG, "Insights failed", e)
-                _insightsState.value = PredictiveInsights.InsightsUiState.Error(
+                _insightsState.value = InsightsUiState.Error(
                     e.localizedMessage ?: "Could not load insights."
                 )
             }

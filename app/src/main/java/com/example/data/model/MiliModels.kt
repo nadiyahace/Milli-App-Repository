@@ -18,14 +18,14 @@ enum class FacilityStatus(val label: String) {
 }
 
 enum class ReportStatus(val label: String, val stored: String) {
-    submitted("Submitted", "submitted"),
+    submitted("New", "submitted"),
     under_review("Under Review", "under_review"),
     under_maintenance("Under Maintenance", "under_maintenance"),
     done("Done", "done");
 
     companion object {
         fun fromStored(value: String?): ReportStatus = when (value?.trim()?.lowercase()) {
-            "submitted" -> submitted
+            "submitted", "new" -> submitted
             "in_review", "under_review" -> under_review
             "under_maintenance" -> under_maintenance
             "resolved", "done" -> done

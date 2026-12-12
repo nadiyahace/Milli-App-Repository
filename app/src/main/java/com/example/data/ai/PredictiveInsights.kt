@@ -95,11 +95,13 @@ object PredictiveInsights {
         return dispensers to frequent
     }
 
-    private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+    private fun createModel(modelName: String, level: ThinkingLevel?): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
-                thinkingConfig = thinkingConfig { thinkingLevel = level }
+                if (level != null && level != ThinkingLevel.MINIMAL) {
+                    thinkingConfig = thinkingConfig { thinkingLevel = level }
+                }
                 temperature = 0.3f
             },
             systemInstruction = content {
@@ -113,7 +115,7 @@ object PredictiveInsights {
         )
 
     private val primaryModel by lazy { createModel(AiModelIds.PRIMARY_MODEL_ID, ThinkingLevel.LOW) }
-    private val fallbackModel by lazy { createModel(AiModelIds.FALLBACK_MODEL_ID, ThinkingLevel.MINIMAL) }
+    private val fallbackModel by lazy { createModel(AiModelIds.FALLBACK_MODEL_ID, null) }
 
     private fun isTransient(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) return true

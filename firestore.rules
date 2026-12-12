@@ -238,6 +238,10 @@ service cloud.firestore {
                          (incoming().type == 'new_report' && incoming().recipientRole == 'technician' && incoming().recipientUserId == '' &&
                           exists(/databases/$(database)/documents/reports/$(incoming().relatedReportId)) &&
                           get(/databases/$(database)/documents/reports/$(incoming().relatedReportId)).data.userId == request.auth.uid) ||
+                         // student creating submission confirmation notification for themselves
+                         (incoming().type == 'report_submitted' && incoming().recipientUserId == request.auth.uid && incoming().recipientRole == '' &&
+                          exists(/databases/$(database)/documents/reports/$(incoming().relatedReportId)) &&
+                          get(/databases/$(database)/documents/reports/$(incoming().relatedReportId)).data.userId == request.auth.uid) ||
                          // technician creating status_changed notification for report owner
                          (incoming().type == 'status_changed' && isTechnician() && incoming().recipientUserId != '' &&
                           exists(/databases/$(database)/documents/reports/$(incoming().relatedReportId)) &&
@@ -245,7 +249,7 @@ service cloud.firestore {
                        );
 
       allow update: if isSignedIn() && isValidId(notificationId) &&
-                       resource.data.recipientUserId == request.auth.uid &&
+                       (resource.data.recipientUserId == request.auth.uid || (resource.data.recipientRole == 'technician' && isTechnician())) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
 
       allow delete: if false;

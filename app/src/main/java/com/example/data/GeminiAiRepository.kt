@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.util.Log
+import com.example.data.ai.AiModelIds
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -54,12 +55,14 @@ data class MapsGroundingResult(
 
 class GeminiAiRepository {
 
-    private fun createEmailModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+    private fun createEmailModel(modelName: String, level: ThinkingLevel?): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
-                thinkingConfig = thinkingConfig {
-                    thinkingLevel = level
+                if (level != null && level != ThinkingLevel.MINIMAL) {
+                    thinkingConfig = thinkingConfig {
+                        thinkingLevel = level
+                    }
                 }
             },
             systemInstruction = content {
@@ -74,19 +77,21 @@ class GeminiAiRepository {
         )
 
     private val primaryEmailModel by lazy {
-        createEmailModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
+        createEmailModel(modelName = AiModelIds.PRIMARY_MODEL_ID, level = ThinkingLevel.LOW)
     }
 
     private val fallbackEmailModel by lazy {
-        createEmailModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+        createEmailModel(modelName = AiModelIds.FALLBACK_MODEL_ID, level = null)
     }
 
-    private fun createMapsGroundedModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+    private fun createMapsGroundedModel(modelName: String, level: ThinkingLevel?): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
-                thinkingConfig = thinkingConfig {
-                    thinkingLevel = level
+                if (level != null && level != ThinkingLevel.MINIMAL) {
+                    thinkingConfig = thinkingConfig {
+                        thinkingLevel = level
+                    }
                 }
             },
             tools = listOf(Tool.googleMaps()),
@@ -102,11 +107,11 @@ class GeminiAiRepository {
         )
 
     private val primaryMapsModel by lazy {
-        createMapsGroundedModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
+        createMapsGroundedModel(modelName = AiModelIds.PRIMARY_MODEL_ID, level = ThinkingLevel.LOW)
     }
 
     private val fallbackMapsModel by lazy {
-        createMapsGroundedModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+        createMapsGroundedModel(modelName = AiModelIds.FALLBACK_MODEL_ID, level = null)
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {

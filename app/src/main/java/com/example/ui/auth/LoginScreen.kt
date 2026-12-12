@@ -80,6 +80,7 @@ import com.example.R
 import com.example.data.UmCampusData
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import com.example.data.model.DemoStudentAccount
 import com.example.ui.theme.MiliBlushBg
@@ -239,7 +240,7 @@ fun LoginScreen(
                                 color = MiliInkDark
                             )
                             Text(
-                                text = "Use @siswa.um.edu.my or @um.edu.my",
+                                text = "Use @siswa.um.edu.my or @staff.um.edu.my",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MiliInkMuted
                             )
@@ -280,7 +281,7 @@ fun LoginScreen(
                         singleLine = true,
                         isError = email.isNotBlank() && !UmCampusData.isValidUmEmail(email),
                         supportingText = if (email.isNotBlank() && !UmCampusData.isValidUmEmail(email)) {
-                            { Text("Only @siswa.um.edu.my or @um.edu.my emails are allowed") }
+                            { Text("Only @siswa.um.edu.my or @staff.um.edu.my emails are allowed") }
                         } else null,
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -380,7 +381,7 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        listOf("student" to "Student", "technician" to "Technician").forEach { (value, label) ->
+                        listOf("student" to "Student", "technician" to "UM Staff").forEach { (value, label) ->
                             val active = selectedRole == value
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -407,6 +408,9 @@ fun LoginScreen(
                             when {
                                 !UmCampusData.isValidUmEmail(cleanEmail) -> {
                                     validationError = "Please enter a valid UM Siswa Mail ending in @siswa.um.edu.my or @um.edu.my."
+                                }
+                                selectedRole == "technician" && !UmCampusData.isStaffEmail(cleanEmail) -> {
+                                    validationError = "UM Staff login requires a staff email ending in @um.edu.my."
                                 }
                                 password.isBlank() -> {
                                     validationError = "Please enter your password to sign in."

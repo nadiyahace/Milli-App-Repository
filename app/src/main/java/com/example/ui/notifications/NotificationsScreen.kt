@@ -103,6 +103,13 @@ fun NotificationsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MiliInkMuted
                         )
+                        if (n.relatedReportId.isNotBlank()) {
+                            Text(
+                                text = "Report: ${n.relatedReportId}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MiliDeepOcean
+                            )
+                        }
                         if (!n.read) {
                             Surface(
                                 shape = RoundedCornerShape(50),

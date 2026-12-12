@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.data.UmCampusData
+import com.example.data.model.ReportStatus
 import com.example.data.model.TechnicianReport
 import com.example.data.model.UserProfile
 import com.example.data.model.UserReviewHistory
@@ -474,7 +475,7 @@ private fun UserReportCard(report: TechnicianReport) {
                     color = MiliTealGlow
                 ) {
                     Text(
-                        text = report.status.replace("_", " ").uppercase(),
+                        text = com.example.data.model.ReportStatus.fromStored(report.status).label.uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = MiliDeepOcean,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)

@@ -1,5 +1,7 @@
 package com.example.data
 
+import android.util.Log
+
 import com.example.data.model.CampusFacilityPin
 import com.example.data.model.EcoReward
 import com.example.data.model.FacilityReview
@@ -248,24 +250,28 @@ class MiliRepository(
                 userRef.set(payload).await()
             }
 
-            val existingBoard = db.collection("faculty_leaderboard")
-                .whereEqualTo("campus", "UM")
-                .get()
-                .await()
-            if (existingBoard.isEmpty) {
-                defaultLeaderboard().forEach { entry ->
-                    db.collection("faculty_leaderboard").document(entry.id).set(
-                        mapOf(
-                            "campus" to "UM",
-                            "facultyCode" to entry.facultyCode,
-                            "facultyName" to entry.facultyName,
-                            "totalPoints" to entry.totalPoints,
-                            "reviewCount" to entry.reviewCount,
-                            "reportCount" to entry.reportCount,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
+            try {
+                val existingBoard = db.collection("faculty_leaderboard")
+                    .whereEqualTo("campus", "UM")
+                    .get()
+                    .await()
+                if (existingBoard.isEmpty) {
+                    defaultLeaderboard().forEach { entry ->
+                        db.collection("faculty_leaderboard").document(entry.id).set(
+                            mapOf(
+                                "campus" to "UM",
+                                "facultyCode" to entry.facultyCode,
+                                "facultyName" to entry.facultyName,
+                                "totalPoints" to entry.totalPoints,
+                                "reviewCount" to entry.reviewCount,
+                                "reportCount" to entry.reportCount,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
                 }
+            } catch (e: Exception) {
+                Log.w("MiliRepository", "Leaderboard check/seed skipped: ${e.message}")
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -487,6 +493,16 @@ class MiliRepository(
             localSharedReportsFlow.value = listOf(report) + localSharedReportsFlow.value
             localNotificationsFlow.value = listOf(
                 com.example.data.model.Notification(
+                    id = "notif_submit_${reportId}",
+                    recipientUserId = profile.userId,
+                    type = "report_submitted",
+                    title = "Report submitted",
+                    body = "Your report for ${facultyName} has been submitted.",
+                    relatedReportId = reportId,
+                    read = false,
+                    createdAt = now
+                ),
+                com.example.data.model.Notification(
                     id = "notif_${reportId}",
                     recipientRole = "technician",
                     type = "new_report",
@@ -524,20 +540,38 @@ class MiliRepository(
                 .collection("reports").document(reportId)
                 .set(payload).await()
 
-            db.collection("reports").document(reportId).set(payload).await()
+            runCatching {
+                db.collection("reports").document(reportId).set(payload).await()
+            }
 
-            db.collection("notifications").add(
-                mapOf(
-                    "recipientRole" to "technician",
-                    "recipientUserId" to "",
-                    "type" to "new_report",
-                    "title" to "New campus report",
-                    "body" to "${facultyName}: ${description.trim().take(80)}",
-                    "relatedReportId" to reportId,
-                    "read" to false,
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            runCatching {
+                db.collection("notifications").add(
+                    mapOf(
+                        "recipientUserId" to uid,
+                        "recipientRole" to "",
+                        "type" to "report_submitted",
+                        "title" to "Report submitted",
+                        "body" to "Your report for ${facultyName} has been submitted.",
+                        "relatedReportId" to reportId,
+                        "read" to false,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            runCatching {
+                db.collection("notifications").add(
+                    mapOf(
+                        "recipientRole" to "technician",
+                        "recipientUserId" to "",
+                        "type" to "new_report",
+                        "title" to "New campus report",
+                        "body" to "${facultyName}: ${description.trim().take(80)}",
+                        "relatedReportId" to reportId,
+                        "read" to false,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
 
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -581,7 +615,7 @@ class MiliRepository(
             if (newStatus == ReportStatus.done.stored || newStatus == ReportStatus.under_review.stored || newStatus == ReportStatus.under_maintenance.stored) {
                 localNotificationsFlow.value = listOf(
                     com.example.data.model.Notification(
-                        id = "notif_status_$reportId",
+                        id = "notif_status_${reportId}_${System.currentTimeMillis()}",
                         recipientUserId = ownerUserId,
                         type = "status_changed",
                         title = "Report status updated",

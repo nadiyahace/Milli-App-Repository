@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,15 +31,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.ai.InsightsUiState
 import com.example.data.model.TechnicianReport
 import com.example.ui.theme.MiliBlushBg
 import com.example.ui.theme.MiliCreamYellow
@@ -52,13 +60,14 @@ import com.example.ui.theme.MiliStatusMaintFg
 fun TechnicianHomeScreen(
     reports: List<TechnicianReport>,
     unreadCount: Int,
-    insightsState: com.example.data.ai.PredictiveInsights.InsightsUiState = com.example.data.ai.PredictiveInsights.InsightsUiState.Idle,
+    insightsState: InsightsUiState = InsightsUiState.Idle,
     onRequestInsights: () -> Unit = {},
     onOpenNotifications: () -> Unit,
     onStatusChange: (TechnicianReport, String) -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 100.dp)
 ) {
     LaunchedEffect(Unit) { onRequestInsights() }
+    var selectedReport by remember { mutableStateOf<TechnicianReport?>(null) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -120,16 +129,16 @@ fun TechnicianHomeScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Insights${if ((insightsState as? com.example.data.ai.PredictiveInsights.InsightsUiState.Success)?.sampleData == true) " (Sample data)" else ""}",
+                            text = "Insights${if ((insightsState as? InsightsUiState.Success)?.sampleData == true) " (Sample data)" else ""}",
                             style = MaterialTheme.typography.titleSmall,
                             color = MiliInkDark,
                             fontWeight = FontWeight.Bold
                         )
                         when (insightsState) {
-                            is com.example.data.ai.PredictiveInsights.InsightsUiState.Loading -> {
+                            is InsightsUiState.Loading -> {
                                 Text("Loading insights...", style = MaterialTheme.typography.bodySmall, color = MiliInkMuted)
                             }
-                            is com.example.data.ai.PredictiveInsights.InsightsUiState.Success -> {
+                            is InsightsUiState.Success -> {
                                 if (insightsState.dispensersRunOut.isNotEmpty()) {
                                     Text("Dispensers may run out soon:", style = MaterialTheme.typography.labelMedium, color = MiliDeepOcean)
                                     insightsState.dispensersRunOut.forEach { i ->
@@ -143,10 +152,10 @@ fun TechnicianHomeScreen(
                                     }
                                 }
                             }
-                            is com.example.data.ai.PredictiveInsights.InsightsUiState.Empty -> {
+                            is InsightsUiState.Empty -> {
                                 Text(insightsState.message, style = MaterialTheme.typography.bodySmall, color = MiliInkMuted)
                             }
-                            is com.example.data.ai.PredictiveInsights.InsightsUiState.Error -> {
+                            is InsightsUiState.Error -> {
                                 Text(insightsState.message, style = MaterialTheme.typography.bodySmall, color = MiliStatusMaintFg)
                             }
                             else -> Unit
@@ -199,6 +208,7 @@ fun TechnicianHomeScreen(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
+                                com.example.data.model.ReportStatus.submitted.stored to "New",
                                 com.example.data.model.ReportStatus.under_review.stored to "Under Review",
                                 com.example.data.model.ReportStatus.under_maintenance.stored to "Under Maintenance",
                                 com.example.data.model.ReportStatus.done.stored to "Done"
@@ -217,6 +227,33 @@ fun TechnicianHomeScreen(
                                 }
                             }
                         }
+                    }
+                    TextButton(onClick = { selectedReport = report }) {
+                        Text("View Details", color = MiliDeepOcean)
+                    }
+                }
+            }
+        }
+    }
+    selectedReport?.let { report ->
+        Dialog(onDismissRequest = { selectedReport = null }) {
+            Surface(shape = RoundedCornerShape(24.dp), color = Color.White, shadowElevation = 10.dp, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(18.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text = "Report Details", style = MaterialTheme.typography.titleLarge, color = MiliRoseAccent)
+                    Text(text = "Report ID: ${report.id}", style = MaterialTheme.typography.labelSmall, color = MiliInkMuted)
+                    Text(text = "Student: ${report.userId}", style = MaterialTheme.typography.bodySmall, color = MiliInkDark)
+                    Text(text = "Faculty: ${report.facultyName}", style = MaterialTheme.typography.bodySmall, color = MiliInkDark)
+                    Text(text = "Facility: ${report.facilityType}", style = MaterialTheme.typography.bodySmall, color = MiliInkDark)
+                    Text(text = "Location: ${report.floorLocation}", style = MaterialTheme.typography.bodySmall, color = MiliInkDark)
+                    if (report.issueTags.isNotEmpty()) {
+                        Text(text = "Tags: ${report.issueTags.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MiliInkDark)
+                    }
+                    Text(text = "Description: ${report.description}", style = MaterialTheme.typography.bodySmall, color = MiliInkDark)
+                    Text(text = "Status: ${com.example.data.model.ReportStatus.fromStored(report.status).label}", style = MaterialTheme.typography.labelMedium, color = MiliDeepOcean, fontWeight = FontWeight.Bold)
+                    Text(text = "Email Draft:", style = MaterialTheme.typography.labelMedium, color = MiliDeepOcean)
+                    Text(text = report.emailDraft, style = MaterialTheme.typography.bodySmall, color = MiliInkDark)
+                    androidx.compose.material3.Button(onClick = { selectedReport = null }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MiliPinkCard)) {
+                        Text("Close", color = Color.White)
                     }
                 }
             }

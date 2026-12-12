@@ -55,6 +55,7 @@ import com.example.core.configureAppCheck
 import com.example.data.GeminiAiRepository
 import com.example.data.MiliRepository
 import com.example.data.UmCampusData
+import com.example.data.ai.InsightsUiState
 import com.example.data.model.CampusFacilityPin
 import com.example.data.model.DemoStudentAccount
 import com.example.data.model.FacilityType
@@ -280,6 +281,11 @@ private fun AuthenticatedMiliShell(
                 UmCampusData.faculties.any { it.name == facName }
             } ?: UmCampusData.inferFacultyFromEmail(chosenEmail).name
             val matric = UmCampusData.inferMatricFromEmail(chosenEmail)
+            val chosenRole = if (pendingRole == "technician" && UmCampusData.isStaffEmail(chosenEmail)) {
+                "technician"
+            } else {
+                "student"
+            }
 
             viewModel.initializeStudentProfile(
                 fullName = chosenName,
@@ -287,7 +293,7 @@ private fun AuthenticatedMiliShell(
                 googleEmail = firebaseUser.email.orEmpty(),
                 facultyName = chosenFaculty,
                 matricNumber = matric,
-                role = pendingRole
+                role = chosenRole
             )
         }
     }
@@ -317,8 +323,7 @@ private fun AuthenticatedMiliShell(
     val userReviews = (userReviewsState as? UiState.Success)?.data.orEmpty()
     val userReports = (userReportsState as? UiState.Success)?.data.orEmpty()
     val sharedReports = (sharedReportsState as? UiState.Success)?.data.orEmpty()
-    val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
-    val unreadNotifications = notifications.count { !it.read }
+    val allNotifications = (notificationsState as? UiState.Success)?.data.orEmpty()
     val leaderboard = (leaderboardState as? UiState.Success)?.data.orEmpty()
 
     var selectedMapFilter by remember { mutableStateOf<FacilityType?>(null) }
@@ -361,7 +366,10 @@ private fun AuthenticatedMiliShell(
         }
     }
 
-    val isTechnician = (userProfile?.role ?: pendingRole) == "technician"
+    val isTechnician = ((userProfile?.role ?: pendingRole) == "technician") &&
+        (userProfile?.siswaEmail?.let { UmCampusData.isStaffEmail(it) || it.isBlank() } ?: (pendingSiswaEmail.isBlank() || UmCampusData.isStaffEmail(pendingSiswaEmail)))
+    val notifications = if (isTechnician) allNotifications else allNotifications.filter { it.recipientRole != "technician" }
+    val unreadNotifications = notifications.count { !it.read }
     if (isTechnician) {
         TechnicianMiliShell(
             sessionKey = sessionKey,
@@ -591,7 +599,7 @@ private fun TechnicianMiliShell(
     sharedReports: List<com.example.data.model.TechnicianReport>,
     notifications: List<com.example.data.model.Notification>,
     unreadNotifications: Int,
-    insightsState: com.example.data.ai.PredictiveInsights.InsightsUiState,
+    insightsState: InsightsUiState,
     onRequestInsights: () -> Unit,
     onSignOut: () -> Unit,
     snackbarHostState: androidx.compose.material3.SnackbarHostState,
