@@ -27,6 +27,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isTechnician() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'technician';
+    }
+
     function isValidUserProfile(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
@@ -34,6 +40,7 @@ service cloud.firestore {
              (!('googleEmail' in data) || (data.googleEmail is string && data.googleEmail.size() <= 160)) &&
              data.faculty is string && data.faculty.size() >= 2 && data.faculty.size() <= 120 &&
              data.matricNumber is string && data.matricNumber.size() >= 1 && data.matricNumber.size() <= 32 &&
+             (!('role' in data) || data.role in ['student', 'technician']) &&
              data.points is int && data.points >= 0 && data.points <= 100000 &&
              data.completedMissionIds is list && data.completedMissionIds.size() <= 50 &&
              (data.completedMissionIds.size() == 0 || data.completedMissionIds[0] is string) &&
@@ -71,7 +78,7 @@ service cloud.firestore {
              data.description is string && data.description.size() >= 1 && data.description.size() <= 2000 &&
              data.emailDraft is string && data.emailDraft.size() >= 1 && data.emailDraft.size() <= 6000 &&
              data.recipientEmail is string && data.recipientEmail.size() >= 5 && data.recipientEmail.size() <= 160 &&
-             data.status in ['submitted', 'in_review', 'resolved'];
+             data.status in ['submitted', 'under_review', 'under_maintenance', 'done'];
     }
 
     function isValidFacultyLeaderboard(data) {
@@ -91,14 +98,15 @@ service cloud.firestore {
                        isValidId(userId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().keys().hasAll(['userId', 'fullName', 'siswaEmail', 'faculty', 'matricNumber', 'points', 'completedMissionIds', 'claimedRewardIds', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'fullName', 'siswaEmail', 'googleEmail', 'faculty', 'matricNumber', 'points', 'completedMissionIds', 'claimedRewardIds', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'siswaEmail', 'googleEmail', 'faculty', 'matricNumber', 'role', 'points', 'completedMissionIds', 'claimedRewardIds', 'createdAt', 'updatedAt']) &&
                        incoming().createdAt is timestamp &&
                        incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp &&
                        incoming().updatedAt <= request.time &&
                        isValidUserProfile(incoming());
 
-      allow update: if isOwner(userId) &&
+      allow update: if (
+                       isOwner(userId) &&
                        isValidId(userId) &&
                        isValidUserProfile(incoming()) &&
                        incoming().userId == existing().userId &&
@@ -110,7 +118,19 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['points', 'completedMissionIds', 'updatedAt']) ||
                          incoming().diff(existing()).affectedKeys().hasOnly(['points', 'claimedRewardIds', 'updatedAt']) ||
                          incoming().diff(existing()).affectedKeys().hasOnly(['points', 'updatedAt'])
-                       );
+                       )
+                     ) || (
+                       isTechnician() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['points', 'updatedAt']) &&
+                       incoming().points >= existing().points &&
+                       incoming().points <= existing().points + 100
+                     );
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
@@ -148,18 +168,87 @@ service cloud.firestore {
                          incoming().updatedAt <= request.time &&
                          isValidTechnicianReport(incoming());
 
-        allow update: if isOwner(userId) &&
+        allow update: if (
+                         isOwner(userId) &&
                          isValidId(reportId) &&
                          isValidTechnicianReport(incoming()) &&
-                         existing().status != 'resolved' &&
+                         existing().status != 'done' &&
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
                          incoming().updatedAt is timestamp &&
                          incoming().updatedAt <= request.time &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                       ) || (
+                         isTechnician() &&
+                         isValidId(reportId) &&
+                         isValidTechnicianReport(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                       );
 
         allow delete: if isOwner(userId) && isValidId(reportId);
       }
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'facultyName', 'facilityType', 'floorLocation', 'issueTags', 'description', 'emailDraft', 'recipientEmail', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'facultyName', 'facilityType', 'floorLocation', 'issueTags', 'description', 'emailDraft', 'recipientEmail', 'status', 'createdAt', 'updatedAt', 'pointsAwarded']) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().status == 'submitted' &&
+                       isValidTechnicianReport(incoming());
+
+      allow update: if isTechnician() &&
+                       isValidId(reportId) &&
+                       isValidTechnicianReport(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'pointsAwarded']);
+
+      allow delete: if isSignedIn() && isValidId(reportId) && existing().userId == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) &&
+                    (resource.data.recipientUserId == request.auth.uid || (resource.data.recipientRole == 'technician' && isTechnician()));
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       incoming().keys().hasAll(['type', 'title', 'body', 'relatedReportId', 'read', 'createdAt']) &&
+                       incoming().keys().hasOnly(['recipientUserId', 'recipientRole', 'type', 'title', 'body', 'relatedReportId', 'read', 'createdAt']) &&
+                       incoming().read == false &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       (
+                         // student creating new_report notification for technicians for a report they own
+                         (incoming().type == 'new_report' && incoming().recipientRole == 'technician' && incoming().recipientUserId == '' &&
+                          exists(/databases/$(database)/documents/reports/$(incoming().relatedReportId)) &&
+                          get(/databases/$(database)/documents/reports/$(incoming().relatedReportId)).data.userId == request.auth.uid) ||
+                         // technician creating status_changed notification for report owner
+                         (incoming().type == 'status_changed' && isTechnician() && incoming().recipientUserId != '' &&
+                          exists(/databases/$(database)/documents/reports/$(incoming().relatedReportId)) &&
+                          get(/databases/$(database)/documents/reports/$(incoming().relatedReportId)).data.userId == incoming().recipientUserId)
+                       );
+
+      allow update: if isSignedIn() && isValidId(notificationId) &&
+                       resource.data.recipientUserId == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if false;
     }
 
     match /facility_reviews/{reviewId} {

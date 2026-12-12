@@ -82,6 +82,7 @@ fun ProfileScreen(
     userProfile: UserProfile?,
     reviews: List<UserReviewHistory>,
     reports: List<TechnicianReport>,
+    sharedReports: List<TechnicianReport> = emptyList(),
     onUpdateIdentity: (fullName: String, siswaEmail: String, faculty: String, matric: String) -> Unit,
     onLogout: () -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 110.dp)
@@ -282,6 +283,12 @@ fun ProfileScreen(
                         text = { Text("My Reports (${reports.size})") },
                         icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
+                    Tab(
+                        selected = selectedHistoryTab == 2,
+                        onClick = { selectedHistoryTab = 2 },
+                        text = { Text("Campus Reports (${sharedReports.size})") },
+                        icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    )
                 }
             }
 
@@ -297,7 +304,7 @@ fun ProfileScreen(
                         UserReviewCard(rev)
                     }
                 }
-            } else {
+            } else if (selectedHistoryTab == 1) {
                 if (reports.isEmpty()) {
                     item {
                         EmptyHistoryCard(
@@ -306,6 +313,18 @@ fun ProfileScreen(
                     }
                 } else {
                     items(reports, key = { it.id }) { rep ->
+                        UserReportCard(rep)
+                    }
+                }
+            } else {
+                if (sharedReports.isEmpty()) {
+                    item {
+                        EmptyHistoryCard(
+                            text = "No campus reports yet."
+                        )
+                    }
+                } else {
+                    items(sharedReports, key = { it.id }) { rep ->
                         UserReportCard(rep)
                     }
                 }

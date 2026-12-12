@@ -78,6 +78,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.UmCampusData
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.tasks.await
 import com.example.data.model.DemoStudentAccount
 import com.example.ui.theme.MiliBlushBg
 import com.example.ui.theme.MiliDeepOcean
@@ -94,7 +97,7 @@ fun LoginScreen(
     pendingSiswaEmail: String,
     pendingFullName: String,
     pendingFaculty: String,
-    onPendingStudentInfoChanged: (email: String, fullName: String, faculty: String) -> Unit,
+    onPendingStudentInfoChanged: (email: String, fullName: String, faculty: String, role: String) -> Unit,
     onLocalStudentSignIn: (DemoStudentAccount) -> Unit,
     onAuthSuccess: () -> Unit
 ) {
@@ -111,6 +114,7 @@ fun LoginScreen(
                 ?: UmCampusData.faculties.first()
         )
     }
+    var selectedRole by remember { mutableStateOf("student") }
     var facultyExpanded by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -120,7 +124,7 @@ fun LoginScreen(
     val startDeviceGoogleSignIn = {
         isDeviceGoogleLoading = true
         validationError = null
-        onPendingStudentInfoChanged(email.trim(), fullName.trim(), selectedFaculty.name)
+        onPendingStudentInfoChanged(email.trim(), fullName.trim(), selectedFaculty.name, selectedRole)
         onGoogleSignInClicked(
             context = context,
             credentialManager = credentialManager,
@@ -371,6 +375,31 @@ fun LoginScreen(
                         }
                     }
 
+                    // Role selector (student / technician)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        listOf("student" to "Student", "technician" to "Technician").forEach { (value, label) ->
+                            val active = selectedRole == value
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (active) MiliTealPrimary else MiliTealGlow.copy(alpha = 0.45f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { selectedRole = value }
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) Color.White else MiliInkDark,
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp)
+                                )
+                            }
+                        }
+                    }
+
                     // Siswa Mail form sign-in (accepts any non-empty password for demo testing)
                     Button(
                         onClick = {
@@ -390,14 +419,15 @@ fun LoginScreen(
                                             .replaceFirstChar { it.uppercase() }
                                             .let { if (it.all(Char::isDigit)) "UM Student ($it)" else it }
                                     }
-                                    onPendingStudentInfoChanged(cleanEmail, resolvedName, selectedFaculty.name)
+                                    onPendingStudentInfoChanged(cleanEmail, resolvedName, selectedFaculty.name, selectedRole)
                                     onLocalStudentSignIn(
                                         DemoStudentAccount(
                                             id = "siswa_$matric",
                                             fullName = resolvedName,
                                             siswaEmail = cleanEmail,
                                             facultyName = selectedFaculty.name,
-                                            matricNumber = matric
+                                            matricNumber = matric,
+                                            role = selectedRole
                                         )
                                     )
                                 }
@@ -471,12 +501,22 @@ fun LoginScreen(
     }
 
     if (showGooglePicker) {
+        val pickerAccounts = if (selectedRole == "technician") UmCampusData.sampleTechnicianAccounts else UmCampusData.sampleGoogleAccounts
         GoogleSiswaAccountPickerDialog(
+            accounts = pickerAccounts,
             isLoadingDeviceAuth = isDeviceGoogleLoading,
             onSelectSampleAccount = { account ->
                 showGooglePicker = false
-                onPendingStudentInfoChanged(account.siswaEmail, account.fullName, account.facultyName)
-                onLocalStudentSignIn(account)
+                onPendingStudentInfoChanged(account.siswaEmail, account.fullName, account.facultyName, account.role)
+                // Sign in via Firebase Auth (anonymous) so Firestore rules (request.auth) apply
+                scope.launch {
+                    try {
+                        Firebase.auth.signInAnonymously().await()
+                        onAuthSuccess()
+                    } catch (e: Exception) {
+                        validationError = e.localizedMessage ?: "Demo sign-in failed."
+                    }
+                }
             },
             onUseDeviceGoogleAccount = {
                 startDeviceGoogleSignIn()
@@ -490,6 +530,7 @@ fun LoginScreen(
 
 @Composable
 private fun GoogleSiswaAccountPickerDialog(
+    accounts: List<DemoStudentAccount>,
     isLoadingDeviceAuth: Boolean,
     onSelectSampleAccount: (DemoStudentAccount) -> Unit,
     onUseDeviceGoogleAccount: () -> Unit,
@@ -549,7 +590,7 @@ private fun GoogleSiswaAccountPickerDialog(
 
                 HorizontalDivider(color = MiliInkMuted.copy(alpha = 0.16f))
 
-                UmCampusData.sampleGoogleAccounts.forEachIndexed { idx, account ->
+                accounts.forEachIndexed { idx, account ->
                     val initials = account.fullName.split(" ")
                         .filter { it.isNotBlank() }
                         .take(2)

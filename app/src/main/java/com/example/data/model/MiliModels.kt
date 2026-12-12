@@ -17,10 +17,21 @@ enum class FacilityStatus(val label: String) {
     MAINTENANCE("Maintenance")
 }
 
-enum class ReportStatus(val label: String) {
-    submitted("Submitted"),
-    in_review("In Review"),
-    resolved("Resolved")
+enum class ReportStatus(val label: String, val stored: String) {
+    submitted("Submitted", "submitted"),
+    under_review("Under Review", "under_review"),
+    under_maintenance("Under Maintenance", "under_maintenance"),
+    done("Done", "done");
+
+    companion object {
+        fun fromStored(value: String?): ReportStatus = when (value?.trim()?.lowercase()) {
+            "submitted" -> submitted
+            "in_review", "under_review" -> under_review
+            "under_maintenance" -> under_maintenance
+            "resolved", "done" -> done
+            else -> submitted
+        }
+    }
 }
 
 data class UmFaculty(
@@ -65,7 +76,8 @@ data class DemoStudentAccount(
     val fullName: String,
     val siswaEmail: String,
     val facultyName: String,
-    val matricNumber: String
+    val matricNumber: String,
+    val role: String = "student"
 )
 
 @Keep
@@ -79,6 +91,7 @@ data class UserProfile(
     val faculty: String = "",
     val matricNumber: String = "",
     val points: Long = 0L,
+    val role: String = "student",
     val completedMissionIds: List<String> = emptyList(),
     val claimedRewardIds: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -127,6 +140,7 @@ data class TechnicianReport(
     val description: String = "",
     val emailDraft: String = "",
     val recipientEmail: String = "hep_maintenance@um.edu.my",
+    val pointsAwarded: Boolean = false,
     val status: String = ReportStatus.submitted.name,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null

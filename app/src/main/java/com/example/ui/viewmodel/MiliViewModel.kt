@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.GeminiAiRepository
 import com.example.data.MapsGroundingResult
+import com.example.data.ai.ReportEmailGenerator
+import com.example.data.ai.ReportEmailInput
+import com.example.data.model.Notification
 import com.example.data.MiliRepository
 import com.example.data.UmCampusData
 import com.example.data.model.CampusFacilityPin
@@ -20,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,6 +88,19 @@ class MiliViewModel(
     val userReportsState: StateFlow<UiState<List<TechnicianReport>>> =
         repository.observeUserReports(currentUserId).toUiStateFlow()
 
+    val sharedReportsState: StateFlow<UiState<List<TechnicianReport>>> =
+        repository.observeSharedReports().toUiStateFlow()
+
+    val notificationsState: StateFlow<UiState<List<Notification>>> =
+        userProfileState.flatMapLatest { profile ->
+            val isTech = (profile as? UiState.Success)?.data?.role == "technician"
+            repository.observeNotifications(currentUserId, isTech).toUiStateFlow()
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
     val leaderboardState: StateFlow<UiState<List<FacultyLeaderboardEntry>>> =
         repository.observeFacultyLeaderboard().toUiStateFlow()
 
@@ -105,7 +122,8 @@ class MiliViewModel(
         siswaEmail: String,
         googleEmail: String,
         facultyName: String,
-        matricNumber: String
+        matricNumber: String,
+        role: String = "student"
     ) {
         viewModelScope.launch {
             val result = repository.ensureUserProfileAndLeaderboard(
@@ -113,7 +131,8 @@ class MiliViewModel(
                 siswaEmail = siswaEmail,
                 googleEmail = googleEmail,
                 facultyName = facultyName,
-                matricNumber = matricNumber
+                matricNumber = matricNumber,
+                role = role
             )
             result.onFailure { err ->
                 _actionMessage.value = err.localizedMessage ?: "Failed to initialize profile."
@@ -169,25 +188,19 @@ class MiliViewModel(
         viewModelScope.launch {
             _emailDraftState.value = AiDraftUiState.Loading
             try {
-                var latest = ""
-                geminiAiRepository.streamMaintenanceEmailDraft(
-                    facultyName = facultyName,
-                    facilityTypeLabel = facilityTypeLabel,
-                    floorLocation = floorLocation,
-                    issueTags = issueTags,
-                    description = description,
-                    studentName = studentName,
-                    siswaEmail = siswaEmail,
-                    matricNumber = matric
-                ).collect { accumulated ->
-                    latest = accumulated
-                    _emailDraftState.value = AiDraftUiState.Streaming(accumulated)
-                }
-                if (latest.isNotBlank()) {
-                    _emailDraftState.value = AiDraftUiState.Success(latest)
-                } else {
-                    _emailDraftState.value = AiDraftUiState.Error("Gemini returned an empty email draft.")
-                }
+                val result = ReportEmailGenerator.generateReportEmail(
+                    ReportEmailInput(
+                        facultyName = facultyName,
+                        facilityTypeLabel = facilityTypeLabel,
+                        floorLocation = floorLocation,
+                        issueTags = issueTags,
+                        description = description,
+                        studentName = studentName,
+                        siswaEmail = siswaEmail,
+                        matricNumber = matric
+                    )
+                )
+                _emailDraftState.value = AiDraftUiState.Success(result.combined())
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Email draft generation timed out", e)
                 _emailDraftState.value = AiDraftUiState.Error("Draft generation timed out. Please try again.")
@@ -199,6 +212,23 @@ class MiliViewModel(
                     e.localizedMessage ?: "Could not generate email draft."
                 )
             }
+        }
+    }
+
+    fun updateReportStatus(reportId: String, ownerUserId: String, newStatus: String) {
+        viewModelScope.launch {
+            val result = repository.updateReportStatus(reportId, ownerUserId, newStatus)
+            result.onFailure { err ->
+                _actionMessage.value = err.localizedMessage ?: "Could not update report status."
+            }.onSuccess {
+                _actionMessage.value = "Report status updated."
+            }
+        }
+    }
+
+    fun markNotificationRead(notificationId: String) {
+        viewModelScope.launch {
+            repository.markNotificationRead(notificationId)
         }
     }
 

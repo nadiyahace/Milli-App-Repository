@@ -73,6 +73,14 @@ import com.example.ui.theme.MiliTealLight
 import kotlin.math.PI
 import kotlin.math.sin
 
+enum class TechnicianTab(
+    val label: String
+) {
+    REPORTS("Reports"),
+    NOTIFICATIONS("Alerts"),
+    PROFILE("Profile")
+}
+
 enum class MainTab(
     val label: String,
     val selectedIcon: ImageVector,
@@ -220,6 +228,45 @@ fun MiliWavyBottomBar(
                             color = if (selected) MiliCreamYellow else Color.White.copy(alpha = 0.92f)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MiliTechnicianBottomBar(
+    selectedTab: TechnicianTab,
+    onSelectTab: (TechnicianTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MiliDeepOcean,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TechnicianTab.entries.forEach { tab ->
+                val selected = tab == selectedTab
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable { onSelectTab(tab) }
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (selected) MiliCreamYellow else Color.White.copy(alpha = 0.9f)
+                    )
                 }
             }
         }

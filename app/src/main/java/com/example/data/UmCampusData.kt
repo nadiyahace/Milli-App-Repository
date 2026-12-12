@@ -16,6 +16,17 @@ object UmCampusData {
     const val UM_CAMPUS_LNG = 101.6538
     const val UM_MAINTENANCE_EMAIL = "hep_maintenance@um.edu.my"
 
+    val sampleTechnicianAccounts: List<DemoStudentAccount> = listOf(
+        DemoStudentAccount(
+            id = "demo_tech_1",
+            fullName = "Technician Ahmad",
+            siswaEmail = "tech.ahmad@um.edu.my",
+            facultyName = "Faculty of Engineering",
+            matricNumber = "TECH001",
+            role = "technician"
+        )
+    )
+
     val sampleGoogleAccounts: List<DemoStudentAccount> = listOf(
         DemoStudentAccount(
             id = "demo_nadiyah",
