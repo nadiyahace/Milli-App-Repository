@@ -525,19 +525,19 @@ fun LoginScreen(
                         "UM Staff login requires a staff email ending in @staff.um.edu.my."
                     }
                     showGooglePicker = false
-                    return@onSelectSampleAccount
-                }
-                showGooglePicker = false
-                onPendingStudentInfoChanged(account.siswaEmail, account.fullName, account.facultyName, account.role)
-                // Sign in via Firebase Auth (anonymous) so Firestore rules (request.auth) apply.
-                // Sign out first so each demo login gets a fresh Firebase identity.
-                scope.launch {
-                    try {
-                        Firebase.auth.signOut()
-                        Firebase.auth.signInAnonymously().await()
-                        onAuthSuccess()
-                    } catch (e: Exception) {
-                        validationError = e.localizedMessage ?: "Demo sign-in failed."
+                } else {
+                    showGooglePicker = false
+                    onPendingStudentInfoChanged(account.siswaEmail, account.fullName, account.facultyName, account.role)
+                    // Sign in via Firebase Auth (anonymous) so Firestore rules (request.auth) apply.
+                    // Sign out first so each demo login gets a fresh Firebase identity.
+                    scope.launch {
+                        try {
+                            Firebase.auth.signOut()
+                            Firebase.auth.signInAnonymously().await()
+                            onAuthSuccess()
+                        } catch (e: Exception) {
+                            validationError = e.localizedMessage ?: "Demo sign-in failed."
+                        }
                     }
                 }
             },
