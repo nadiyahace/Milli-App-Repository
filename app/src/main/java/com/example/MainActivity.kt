@@ -6,13 +6,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,8 @@ import com.example.data.ai.InsightsUiState
 import com.example.data.model.CampusFacilityPin
 import com.example.data.model.DemoStudentAccount
 import com.example.data.model.FacilityType
+import com.example.data.model.Notification
+import com.example.data.model.TechnicianReport
 import com.example.ui.activities.ActivitiesScreen
 import com.example.ui.auth.LoginScreen
 import com.example.ui.auth.attemptAutoSignIn
@@ -89,6 +92,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -108,9 +112,6 @@ data object ReportRoute
 
 @Serializable
 data object NotificationsRoute
-
-@Serializable
-data object TechnicianHomeRoute
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -132,7 +133,7 @@ private fun MiliRootApp() {
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var showSplash by remember { mutableStateOf(true) }
-    var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var demoStudent by remember { mutableStateOf<DemoStudentAccount?>(null) }
 
     var pendingSiswaEmail by remember { mutableStateOf("") }
@@ -151,7 +152,7 @@ private fun MiliRootApp() {
     }
 
     LaunchedEffect(Unit) {
-        delay(750L)
+        delay(750.milliseconds)
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
@@ -292,7 +293,7 @@ private fun AuthenticatedMiliShell(
             val isDemoAccount = (UmCampusData.sampleGoogleAccounts + UmCampusData.sampleTechnicianAccounts)
                 .any { it.siswaEmail.equals(chosenEmail, ignoreCase = true) }
             val allowRoleRepair = isDemoAccount ||
-                (chosenRole == "technician" && UmCampusData.isStaffEmail(chosenEmail))
+                    (chosenRole == "technician" && UmCampusData.isStaffEmail(chosenEmail))
 
             viewModel.initializeStudentProfile(
                 fullName = chosenName,
@@ -344,9 +345,9 @@ private fun AuthenticatedMiliShell(
 
     val isReportRoute = currentDestination?.hasRoute<ReportRoute>() == true
     val isTabRoot = currentDestination?.hasRoute<HomeRoute>() == true ||
-        currentDestination?.hasRoute<MapsRoute>() == true ||
-        currentDestination?.hasRoute<ActivitiesRoute>() == true ||
-        currentDestination?.hasRoute<ProfileRoute>() == true
+            currentDestination?.hasRoute<MapsRoute>() == true ||
+            currentDestination?.hasRoute<ActivitiesRoute>() == true ||
+            currentDestination?.hasRoute<ProfileRoute>() == true
     val selectedTab = when {
         currentDestination?.hasRoute<MapsRoute>() == true -> MainTab.MAPS
         currentDestination?.hasRoute<ActivitiesRoute>() == true -> MainTab.ACTIVITIES
@@ -387,7 +388,6 @@ private fun AuthenticatedMiliShell(
     val unreadNotifications = notifications.count { !it.read }
     if (isTechnician) {
         TechnicianMiliShell(
-            sessionKey = sessionKey,
             viewModel = viewModel,
             sharedReports = sharedReports,
             notifications = notifications,
@@ -395,14 +395,13 @@ private fun AuthenticatedMiliShell(
             insightsState = insightsState,
             onRequestInsights = { viewModel.requestInsights() },
             onSignOut = onSignOut,
-            snackbarHostState = snackbarHostState,
-            scope = scope
+            snackbarHostState = snackbarHostState
         )
         return
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavigationRail = maxWidth >= 840.dp
+    Box(modifier = Modifier.fillMaxSize()) {
+        val useNavigationRail = LocalConfiguration.current.screenWidthDp >= 840
 
         Scaffold(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -611,55 +610,58 @@ private fun AuthenticatedMiliShell(
 
 @Composable
 private fun TechnicianMiliShell(
-    sessionKey: String,
     viewModel: MiliViewModel,
-    sharedReports: List<com.example.data.model.TechnicianReport>,
-    notifications: List<com.example.data.model.Notification>,
+    sharedReports: List<TechnicianReport>,
+    notifications: List<Notification>,
     unreadNotifications: Int,
     insightsState: InsightsUiState,
     onRequestInsights: () -> Unit,
     onSignOut: () -> Unit,
-    snackbarHostState: androidx.compose.material3.SnackbarHostState,
-    scope: kotlinx.coroutines.CoroutineScope
+    snackbarHostState: SnackbarHostState
 ) {
-    val navController = androidx.navigation.compose.rememberNavController()
-    var selectedTab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(TechnicianTab.REPORTS) }
-    androidx.activity.compose.BackHandler(enabled = selectedTab != TechnicianTab.REPORTS) {
+    var selectedTab by remember { mutableStateOf(TechnicianTab.REPORTS) }
+    val userProfileState by viewModel.userProfileState.collectAsStateWithLifecycle()
+
+    BackHandler(enabled = selectedTab != TechnicianTab.REPORTS) {
         selectedTab = TechnicianTab.REPORTS
     }
 
-    androidx.compose.material3.Scaffold(
-        snackbarHost = { androidx.compose.material3.SnackbarHost(hostState = snackbarHostState) },
+    Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             MiliTechnicianBottomBar(
                 selectedTab = selectedTab,
                 onSelectTab = { selectedTab = it }
             )
         }
-    ) { _ ->
-        when (selectedTab) {
-            TechnicianTab.REPORTS -> TechnicianHomeScreen(
-                reports = sharedReports,
-                unreadCount = unreadNotifications,
-                insightsState = insightsState,
-                onRequestInsights = onRequestInsights,
-                onOpenNotifications = { selectedTab = TechnicianTab.NOTIFICATIONS },
-                onStatusChange = { report, status -> viewModel.updateReportStatus(report.id, report.userId, status) }
-            )
-            TechnicianTab.NOTIFICATIONS -> NotificationsScreen(
-                notifications = notifications,
-                reports = sharedReports,
-                onMarkRead = { id -> viewModel.markNotificationRead(id) },
-                onBack = { selectedTab = TechnicianTab.REPORTS }
-            )
-            TechnicianTab.PROFILE -> com.example.ui.profile.ProfileScreen(
-                userProfile = (viewModel.userProfileState.value as? com.example.ui.viewmodel.UiState.Success)?.data,
-                reviews = emptyList(),
-                reports = emptyList(),
-                sharedReports = sharedReports,
-                onUpdateIdentity = { _, _, _, _ -> },
-                onLogout = onSignOut
-            )
+    ) { innerPadding ->
+        Box(modifier = Modifier.padding(innerPadding)) {
+            when (selectedTab) {
+                TechnicianTab.REPORTS -> TechnicianHomeScreen(
+                    reports = sharedReports,
+                    unreadCount = unreadNotifications,
+                    insightsState = insightsState,
+                    onRequestInsights = onRequestInsights,
+                    onOpenNotifications = { selectedTab = TechnicianTab.NOTIFICATIONS },
+                    onStatusChange = { report, status ->
+                        viewModel.updateReportStatus(report.id, report.userId, status)
+                    }
+                )
+                TechnicianTab.NOTIFICATIONS -> NotificationsScreen(
+                    notifications = notifications,
+                    reports = sharedReports,
+                    onMarkRead = { id -> viewModel.markNotificationRead(id) },
+                    onBack = { selectedTab = TechnicianTab.REPORTS }
+                )
+                TechnicianTab.PROFILE -> ProfileScreen(
+                    userProfile = (userProfileState as? UiState.Success)?.data,
+                    reviews = emptyList(),
+                    reports = emptyList(),
+                    sharedReports = sharedReports,
+                    onUpdateIdentity = { _, _, _, _ -> },
+                    onLogout = onSignOut
+                )
+            }
         }
     }
 }

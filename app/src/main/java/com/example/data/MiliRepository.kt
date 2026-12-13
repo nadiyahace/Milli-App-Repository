@@ -37,9 +37,15 @@ class MiliRepository(
     private val localProfileFlow = MutableStateFlow<UserProfile?>(null)
     private val localFacilityReviewsFlow = MutableStateFlow<List<FacilityReview>>(emptyList())
     private val localUserReviewsFlow = MutableStateFlow<List<UserReviewHistory>>(emptyList())
-    private val localUserReportsFlow = MutableStateFlow<List<TechnicianReport>>(emptyList())
-    private val localSharedReportsFlow = MutableStateFlow<List<TechnicianReport>>(emptyList())
-    private val localNotificationsFlow = MutableStateFlow<List<com.example.data.model.Notification>>(emptyList())
+
+    // SHARED across ALL local sessions, so student -> technician notifications work
+    private companion object {
+        val localUserReportsFlow = MutableStateFlow<List<TechnicianReport>>(emptyList())
+        val localSharedReportsFlow = MutableStateFlow<List<TechnicianReport>>(emptyList())
+        val localNotificationsFlow =
+            MutableStateFlow<List<com.example.data.model.Notification>>(emptyList())
+    }
+
     private val localLeaderboardFlow = MutableStateFlow(defaultLeaderboard())
 
     private fun defaultLeaderboard(): List<FacultyLeaderboardEntry> {
@@ -137,7 +143,14 @@ class MiliRepository(
     }
 
     fun observeNotifications(userId: String, includeTechnician: Boolean = false): Flow<List<com.example.data.model.Notification>> {
-        if (!useFirestore()) return localNotificationsFlow
+        if (!useFirestore()) {
+            return localNotificationsFlow.map { all ->
+                all.filter { n ->
+                    n.recipientUserId == userId ||
+                            (includeTechnician && n.recipientRole == "technician")
+                }
+            }
+        }
         val ownFlow = db.collection("notifications")
             .whereEqualTo("recipientUserId", userId)
             .snapshots()
@@ -167,7 +180,9 @@ class MiliRepository(
     }
 
     fun observeUserReports(userId: String): Flow<List<TechnicianReport>> {
-        if (!useFirestore()) return localUserReportsFlow
+        if (!useFirestore()) {
+            return localUserReportsFlow.map { all -> all.filter { it.userId == userId } }
+        }
         return flow {
             val uid = requireUserId()
             check(uid == userId) { "Refusing cross-user report observation." }
