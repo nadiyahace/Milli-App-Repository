@@ -216,7 +216,7 @@ fun ProfileScreen(
                                     color = MiliInkDark
                                 )
                                 Text(
-                                    text = "Add your @siswa.um.edu.my email and faculty to auto-fill technician reports.",
+                                    text = "Add your @siswa.um.edu.my email and faculty to auto-fill Mili Admin reports.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MiliInkMuted
                                 )

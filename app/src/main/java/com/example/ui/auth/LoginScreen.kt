@@ -235,7 +235,7 @@ fun LoginScreen(
                         }
                         Column {
                             Text(
-                                text = if (selectedRole == "technician") "UM Staff Mail Login" else "UM Siswa Mail Login",
+                                text = if (selectedRole == "technician") "Mili Admin Mail Login" else "UM Siswa Mail Login",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MiliInkDark
                             )
@@ -250,7 +250,7 @@ fun LoginScreen(
                     OutlinedTextField(
                         value = fullName,
                         onValueChange = { fullName = it },
-                        label = { Text(if (selectedRole == "technician") "Staff Name" else "Student Name") },
+                        label = { Text(if (selectedRole == "technician") "Mili Admin Name" else "Student Name") },
                         placeholder = { Text("e.g., Nadiyah Aqilah") },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
@@ -272,7 +272,7 @@ fun LoginScreen(
                                 selectedFaculty = UmCampusData.inferFacultyFromEmail(it)
                             }
                         },
-                        label = { Text(if (selectedRole == "technician") "UM Staff Mail" else "UM Siswa Mail") },
+                        label = { Text(if (selectedRole == "technician") "Mili Admin Mail" else "UM Siswa Mail") },
                         placeholder = { Text(if (selectedRole == "technician") "name@staff.um.edu.my" else "24211204@siswa.um.edu.my") },
                         leadingIcon = {
                             Icon(Icons.Default.Email, contentDescription = null, tint = MiliTealPrimary)
@@ -381,7 +381,7 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        listOf("student" to "Student", "technician" to "UM Staff").forEach { (value, label) ->
+                        listOf("student" to "Student", "technician" to "Mili Admin").forEach { (value, label) ->
                             val active = selectedRole == value
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -413,7 +413,7 @@ fun LoginScreen(
                                     validationError = "Student login requires a Siswa Mail ending in @siswa.um.edu.my."
                                 }
                                 selectedRole == "technician" && !UmCampusData.isStaffEmail(cleanEmail) -> {
-                                    validationError = "UM Staff login requires a staff email ending in @staff.um.edu.my."
+                                    validationError = "Mili Admin login requires a staff email ending in @staff.um.edu.my."
                                 }
                                 password.isBlank() -> {
                                     validationError = "Please enter your password to sign in."
@@ -452,7 +452,7 @@ fun LoginScreen(
                             .testTag("login_siswa_button")
                     ) {
                         Text(
-                            text = if (selectedRole == "technician") "Sign In with Staff Mail" else "Sign In with Siswa Mail",
+                            text = if (selectedRole == "technician") "Sign In with Mili Admin Mail" else "Sign In with Siswa Mail",
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
@@ -496,7 +496,7 @@ fun LoginScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = if (selectedRole == "technician") "Continue with Google (Staff Mail)" else "Continue with Google (Siswa Mail)",
+                            text = if (selectedRole == "technician") "Continue with Google (Mili Admin Mail)" else "Continue with Google (Siswa Mail)",
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
@@ -522,7 +522,7 @@ fun LoginScreen(
                     validationError = if (selectedRole == "student") {
                         "Student login requires a Siswa Mail ending in @siswa.um.edu.my."
                     } else {
-                        "UM Staff login requires a staff email ending in @staff.um.edu.my."
+                        "Mili Admin login requires a staff email ending in @staff.um.edu.my."
                     }
                     showGooglePicker = false
                 } else {

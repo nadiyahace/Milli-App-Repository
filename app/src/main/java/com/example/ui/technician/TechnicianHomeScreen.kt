@@ -93,7 +93,7 @@ fun TechnicianHomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Technician Inbox",
+                        text = "Mili Admin Inbox",
                         style = MaterialTheme.typography.headlineSmall,
                         color = MiliRoseAccent
                     )

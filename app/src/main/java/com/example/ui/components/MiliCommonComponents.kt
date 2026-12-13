@@ -178,7 +178,7 @@ fun MiliWavyBottomBar(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Filled.Build,
-                                        contentDescription = "Report to Technician",
+                                        contentDescription = "Report to Mili Admin",
                                         tint = Color.White,
                                         modifier = Modifier.size(21.dp)
                                     )

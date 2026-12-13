@@ -470,7 +470,7 @@ fun MapsScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Report to Technician",
+                                text = "Report to Mili Admin",
                                 style = MaterialTheme.typography.labelLarge
                             )
                         }

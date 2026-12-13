@@ -19,7 +19,7 @@ object UmCampusData {
     val sampleTechnicianAccounts: List<DemoStudentAccount> = listOf(
         DemoStudentAccount(
             id = "demo_tech_1",
-            fullName = "Technician Ahmad",
+            fullName = "Mili Admin Ahmad",
             siswaEmail = "tech.ahmad@um.edu.my",
             facultyName = "Faculty of Engineering",
             matricNumber = "TECH001",

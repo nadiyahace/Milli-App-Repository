@@ -12,5 +12,5 @@
     <string name="dispenser_map_title">Dispenser Map</string>
     <string name="dispenser_map_subtitle">Thirsty? Let us guide you to the closest working refill!</string>
     <string name="report_prompt_title">Broken dispenser or messy stall?</string>
-    <string name="report_prompt_cta">Report to Technician</string>
+    <string name="report_prompt_cta">Report to Mili Admin</string>
 </resources>

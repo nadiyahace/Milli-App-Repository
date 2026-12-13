@@ -174,7 +174,7 @@ fun ReportScreen(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Report to Technician",
+                        text = "Report to Mili Admin",
                         style = MaterialTheme.typography.headlineSmall,
                         color = MiliRoseAccent
                     )

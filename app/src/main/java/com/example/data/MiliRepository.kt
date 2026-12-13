@@ -161,7 +161,8 @@ class MiliRepository(
                 ).sortedByDescending { it.createdAt?.seconds ?: 0L }
             }
         return kotlinx.coroutines.flow.combine(ownFlow, technicianFlow) { a, b ->
-            (a + b).distinctBy { it.id }.sortedByDescending { it.createdAt?.seconds ?: 0L }
+            (a + b).distinctBy { if (it.id.isBlank()) "${it.type}_${it.relatedReportId}_${it.createdAt?.seconds}" else it.id }
+                .sortedByDescending { it.createdAt?.seconds ?: 0L }
         }
     }
 
@@ -251,12 +252,12 @@ class MiliRepository(
             val userRef = db.collection("users").document(uid)
             val existing = userRef.get().await()
             val existingRole = existing.getString("role")
-            if (existing.exists() && allowRoleRepair && existingRole != null && existingRole != role) {
-                // Demo account role repair: delete stale profile then recreate with correct role.
-                // Role is immutable for real users via update rules; delete+create is owner-allowed.
+            val roleMismatch = existingRole.isNullOrBlank() || existingRole != role
+            if (existing.exists() && allowRoleRepair && roleMismatch) {
+                // Repair a stale or missing role by recreating the owner profile.
                 userRef.delete().await()
             }
-            val shouldCreate = !existing.exists() || (allowRoleRepair && existingRole != null && existingRole != role)
+            val shouldCreate = !existing.exists() || (allowRoleRepair && roleMismatch)
             if (shouldCreate) {
                 val payload = mapOf(
                     "userId" to uid,

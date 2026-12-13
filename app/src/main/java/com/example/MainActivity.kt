@@ -291,6 +291,8 @@ private fun AuthenticatedMiliShell(
             }
             val isDemoAccount = (UmCampusData.sampleGoogleAccounts + UmCampusData.sampleTechnicianAccounts)
                 .any { it.siswaEmail.equals(chosenEmail, ignoreCase = true) }
+            val allowRoleRepair = isDemoAccount ||
+                (chosenRole == "technician" && UmCampusData.isStaffEmail(chosenEmail))
 
             viewModel.initializeStudentProfile(
                 fullName = chosenName,
@@ -299,7 +301,7 @@ private fun AuthenticatedMiliShell(
                 facultyName = chosenFaculty,
                 matricNumber = matric,
                 role = chosenRole,
-                allowRoleRepair = isDemoAccount
+                allowRoleRepair = allowRoleRepair
             )
         }
     }
@@ -380,8 +382,7 @@ private fun AuthenticatedMiliShell(
         }
     }
 
-    val isTechnician = ((userProfile?.role ?: pendingRole) == "technician") &&
-        (userProfile?.siswaEmail?.let { UmCampusData.isStaffEmail(it) || it.isBlank() } ?: (pendingSiswaEmail.isBlank() || UmCampusData.isStaffEmail(pendingSiswaEmail)))
+    val isTechnician = (userProfile?.role ?: pendingRole) == "technician"
     val notifications = if (isTechnician) allNotifications else allNotifications.filter { it.recipientRole != "technician" }
     val unreadNotifications = notifications.count { !it.read }
     if (isTechnician) {
@@ -432,7 +433,7 @@ private fun AuthenticatedMiliShell(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Build,
-                                contentDescription = "Report to Technician"
+                                contentDescription = "Report to Mili Admin"
                             )
                         }
                         Spacer(modifier = Modifier.height(20.dp))
