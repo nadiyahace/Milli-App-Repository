@@ -206,24 +206,38 @@ fun TechnicianHomeScreen(
                             color = MiliDeepOcean,
                             fontWeight = FontWeight.Bold
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
-                                com.example.data.model.ReportStatus.submitted.stored to "New",
-                                com.example.data.model.ReportStatus.under_review.stored to "Under Review",
-                                com.example.data.model.ReportStatus.under_maintenance.stored to "Under Maintenance",
-                                com.example.data.model.ReportStatus.done.stored to "Done"
-                            ).forEach { (value, label) ->
-                                Button(
-                                    onClick = { onStatusChange(report, value) },
-                                    enabled = report.status != value,
-                                    shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MiliPinkCard,
-                                        contentColor = Color.White
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        val statusOptions = listOf(
+                            com.example.data.model.ReportStatus.submitted.stored to "New",
+                            com.example.data.model.ReportStatus.under_review.stored to "Under Review",
+                            com.example.data.model.ReportStatus.under_maintenance.stored to "Under Maintenance",
+                            com.example.data.model.ReportStatus.done.stored to "Done"
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            statusOptions.chunked(2).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(label, style = MaterialTheme.typography.labelSmall)
+                                    rowItems.forEach { (value, label) ->
+                                        Button(
+                                            onClick = { onStatusChange(report, value) },
+                                            enabled = report.status != value,
+                                            shape = RoundedCornerShape(50),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = MiliPinkCard,
+                                                contentColor = Color.White
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
