@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.Settings
@@ -73,6 +74,8 @@ import kotlin.math.sin
 @Composable
 fun HomeScreen(
     userProfile: UserProfile?,
+    unreadNotifications: Int = 0,
+    onOpenNotifications: () -> Unit = {},
     onOpenMapFilter: (FacilityType?) -> Unit,
     onOpenFacilityOnMap: (CampusFacilityPin) -> Unit,
     onOpenReport: () -> Unit,
@@ -187,6 +190,25 @@ fun HomeScreen(
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MiliInkDark
                                 )
+                            }
+                        }
+
+                        IconButton(onClick = onOpenNotifications) {
+                            Box {
+                                Icon(
+                                    imageVector = Icons.Filled.Notifications,
+                                    contentDescription = "Notifications",
+                                    tint = MiliTealLight
+                                )
+                                if (unreadNotifications > 0) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MiliPinkCard,
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .align(Alignment.TopEnd)
+                                    ) {}
+                                }
                             }
                         }
 

@@ -5,6 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.GeminiAiRepository
 import com.example.data.MapsGroundingResult
+import com.example.data.ai.FacilityRecommender
+import com.example.data.ai.PredictiveInsights
+import com.example.data.ai.InsightsUiState
+import com.example.data.ai.FacilityRecommendationUiState
+import com.example.data.ai.ReportEmailGenerator
+import com.example.data.ai.ReportEmailInput
+import com.example.data.model.Notification
 import com.example.data.MiliRepository
 import com.example.data.UmCampusData
 import com.example.data.model.CampusFacilityPin
@@ -20,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,6 +92,17 @@ class MiliViewModel(
     val userReportsState: StateFlow<UiState<List<TechnicianReport>>> =
         repository.observeUserReports(currentUserId).toUiStateFlow()
 
+    val sharedReportsState: StateFlow<UiState<List<TechnicianReport>>> =
+        repository.observeSharedReports().toUiStateFlow()
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val notificationsState: StateFlow<UiState<List<Notification>>> =
+        repository.observeUserProfile(currentUserId)
+            .flatMapLatest { profile ->
+                repository.observeNotifications(currentUserId, profile?.role == "technician")
+            }
+            .toUiStateFlow()
+
     val leaderboardState: StateFlow<UiState<List<FacultyLeaderboardEntry>>> =
         repository.observeFacultyLeaderboard().toUiStateFlow()
 
@@ -92,6 +111,17 @@ class MiliViewModel(
 
     private val _mapsGroundingState = MutableStateFlow<MapsGroundingUiState>(MapsGroundingUiState.Idle)
     val mapsGroundingState: StateFlow<MapsGroundingUiState> = _mapsGroundingState.asStateFlow()
+
+    private val _recommendationState = MutableStateFlow<FacilityRecommendationUiState>(FacilityRecommendationUiState.Idle)
+    val recommendationState: StateFlow<FacilityRecommendationUiState> = _recommendationState.asStateFlow()
+
+    private val _insightsState = MutableStateFlow<InsightsUiState>(InsightsUiState.Idle)
+    val insightsState: StateFlow<InsightsUiState> = _insightsState.asStateFlow()
+    private var insightsCache: Pair<InsightsUiState.Success, Long>? = null
+    private var lastInsightsReportsHash: Int = 0
+
+    private val recommendationCache = mutableMapOf<String, Pair<FacilityRecommendationUiState.Success, Long>>()
+    private var lastRecommendationReportsHash: Int = 0
 
     private val _actionMessage = MutableStateFlow<String?>(null)
     val actionMessage: StateFlow<String?> = _actionMessage.asStateFlow()
@@ -105,7 +135,9 @@ class MiliViewModel(
         siswaEmail: String,
         googleEmail: String,
         facultyName: String,
-        matricNumber: String
+        matricNumber: String,
+        role: String = "student",
+        allowRoleRepair: Boolean = false
     ) {
         viewModelScope.launch {
             val result = repository.ensureUserProfileAndLeaderboard(
@@ -113,7 +145,9 @@ class MiliViewModel(
                 siswaEmail = siswaEmail,
                 googleEmail = googleEmail,
                 facultyName = facultyName,
-                matricNumber = matricNumber
+                matricNumber = matricNumber,
+                role = role,
+                allowRoleRepair = allowRoleRepair
             )
             result.onFailure { err ->
                 _actionMessage.value = err.localizedMessage ?: "Failed to initialize profile."
@@ -169,25 +203,19 @@ class MiliViewModel(
         viewModelScope.launch {
             _emailDraftState.value = AiDraftUiState.Loading
             try {
-                var latest = ""
-                geminiAiRepository.streamMaintenanceEmailDraft(
-                    facultyName = facultyName,
-                    facilityTypeLabel = facilityTypeLabel,
-                    floorLocation = floorLocation,
-                    issueTags = issueTags,
-                    description = description,
-                    studentName = studentName,
-                    siswaEmail = siswaEmail,
-                    matricNumber = matric
-                ).collect { accumulated ->
-                    latest = accumulated
-                    _emailDraftState.value = AiDraftUiState.Streaming(accumulated)
-                }
-                if (latest.isNotBlank()) {
-                    _emailDraftState.value = AiDraftUiState.Success(latest)
-                } else {
-                    _emailDraftState.value = AiDraftUiState.Error("Gemini returned an empty email draft.")
-                }
+                val result = ReportEmailGenerator.generateReportEmail(
+                    ReportEmailInput(
+                        facultyName = facultyName,
+                        facilityTypeLabel = facilityTypeLabel,
+                        floorLocation = floorLocation,
+                        issueTags = issueTags,
+                        description = description,
+                        studentName = studentName,
+                        siswaEmail = siswaEmail,
+                        matricNumber = matric
+                    )
+                )
+                _emailDraftState.value = AiDraftUiState.Success(result.combined())
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Email draft generation timed out", e)
                 _emailDraftState.value = AiDraftUiState.Error("Draft generation timed out. Please try again.")
@@ -199,6 +227,23 @@ class MiliViewModel(
                     e.localizedMessage ?: "Could not generate email draft."
                 )
             }
+        }
+    }
+
+    fun updateReportStatus(reportId: String, ownerUserId: String, newStatus: String) {
+        viewModelScope.launch {
+            val result = repository.updateReportStatus(reportId, ownerUserId, newStatus)
+            result.onFailure { err ->
+                _actionMessage.value = err.localizedMessage ?: "Could not update report status."
+            }.onSuccess {
+                _actionMessage.value = "Report status updated."
+            }
+        }
+    }
+
+    fun markNotificationRead(notificationId: String) {
+        viewModelScope.launch {
+            repository.markNotificationRead(notificationId)
         }
     }
 
@@ -284,8 +329,86 @@ class MiliViewModel(
         }
     }
 
+    fun requestInsights() {
+        val openReports = (sharedReportsState.value as? UiState.Success)?.data.orEmpty()
+        val hash = openReports.hashCode()
+        if (hash != lastInsightsReportsHash) {
+            insightsCache = null
+            lastInsightsReportsHash = hash
+        }
+        val now = System.currentTimeMillis()
+        val cached = insightsCache
+        if (cached != null && now - cached.second < 5 * 60 * 1000L) {
+            _insightsState.value = cached.first
+            return
+        }
+        _insightsState.value = InsightsUiState.Loading
+        viewModelScope.launch {
+            try {
+                val (disp, freq, sample) = PredictiveInsights.analyze(openReports, UmCampusData.facilityPins)
+                val state: InsightsUiState = if (disp.isEmpty() && freq.isEmpty()) {
+                    InsightsUiState.Empty("No insights available yet.")
+                } else {
+                    InsightsUiState.Success(disp, freq, sample)
+                }
+                if (state is InsightsUiState.Success) {
+                    insightsCache = state to now
+                }
+                _insightsState.value = state
+            } catch (e: Exception) {
+                Log.e(TAG, "Insights failed", e)
+                _insightsState.value = InsightsUiState.Error(
+                    e.localizedMessage ?: "Could not load insights."
+                )
+            }
+        }
+    }
+
     fun clearMapsGrounding() {
         _mapsGroundingState.value = MapsGroundingUiState.Idle
+    }
+
+    fun requestFacilityRecommendation(pin: CampusFacilityPin) {
+        val now = System.currentTimeMillis()
+        val cached = recommendationCache[pin.id]
+        if (cached != null && now - cached.second < 5 * 60 * 1000L) {
+            _recommendationState.value = cached.first
+            return
+        }
+        val openReports = (sharedReportsState.value as? UiState.Success)?.data.orEmpty()
+        val hash = openReports.hashCode()
+        if (hash != lastRecommendationReportsHash) {
+            recommendationCache.clear()
+            lastRecommendationReportsHash = hash
+        }
+        if (!FacilityRecommender.isFaulty(pin, openReports)) {
+            _recommendationState.value = FacilityRecommendationUiState.Idle
+            return
+        }
+        _recommendationState.value = FacilityRecommendationUiState.Loading
+        viewModelScope.launch {
+            try {
+                val result = FacilityRecommender.recommend(
+                    selected = pin,
+                    all = UmCampusData.facilityPins,
+                    openReports = openReports
+                )
+                val state = if (result.candidates.isEmpty()) {
+                    FacilityRecommendationUiState.Empty(result.explanation)
+                } else {
+                    FacilityRecommendationUiState.Success(result.candidates, result.explanation)
+                }
+                if (state is FacilityRecommendationUiState.Success) {
+                    recommendationCache[pin.id] = state to now
+                }
+                _recommendationState.value = state
+            } catch (e: Exception) {
+                Log.e(TAG, "Recommendation failed", e)
+                _recommendationState.value = FacilityRecommendationUiState.Error(
+                    e.localizedMessage ?: "Could not load recommendations."
+                )
+            }
+        }
     }
 
     private companion object {

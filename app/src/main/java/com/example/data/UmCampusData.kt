@@ -16,6 +16,17 @@ object UmCampusData {
     const val UM_CAMPUS_LNG = 101.6538
     const val UM_MAINTENANCE_EMAIL = "hep_maintenance@um.edu.my"
 
+    val sampleTechnicianAccounts: List<DemoStudentAccount> = listOf(
+        DemoStudentAccount(
+            id = "demo_tech_1",
+            fullName = "Mili Admin Ahmad",
+            siswaEmail = "tech.ahmad@um.edu.my",
+            facultyName = "Faculty of Engineering",
+            matricNumber = "TECH001",
+            role = "technician"
+        )
+    )
+
     val sampleGoogleAccounts: List<DemoStudentAccount> = listOf(
         DemoStudentAccount(
             id = "demo_nadiyah",
@@ -456,8 +467,14 @@ object UmCampusData {
 
     fun isValidUmEmail(email: String): Boolean {
         val trimmed = email.trim().lowercase()
-        val emailRegex = Regex("^[a-z0-9._%+\\-]+@(siswa\\.um\\.edu\\.my|um\\.edu\\.my)$")
+        val emailRegex = Regex("^[a-z0-9._%+\\-]+@(siswa\\.um\\.edu\\.my|staff\\.um\\.edu\\.my|um\\.edu\\.my)$")
         return emailRegex.matches(trimmed)
+    }
+
+    fun isStaffEmail(email: String): Boolean {
+        val trimmed = email.trim().lowercase()
+        return (trimmed.endsWith("@um.edu.my") && !trimmed.endsWith("@siswa.um.edu.my")) ||
+            trimmed.endsWith("@staff.um.edu.my")
     }
 
     fun inferMatricFromEmail(email: String): String {

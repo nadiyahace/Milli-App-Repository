@@ -78,6 +78,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.UmCampusData
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import com.example.data.model.DemoStudentAccount
 import com.example.ui.theme.MiliBlushBg
 import com.example.ui.theme.MiliDeepOcean
@@ -94,7 +98,7 @@ fun LoginScreen(
     pendingSiswaEmail: String,
     pendingFullName: String,
     pendingFaculty: String,
-    onPendingStudentInfoChanged: (email: String, fullName: String, faculty: String) -> Unit,
+    onPendingStudentInfoChanged: (email: String, fullName: String, faculty: String, role: String) -> Unit,
     onLocalStudentSignIn: (DemoStudentAccount) -> Unit,
     onAuthSuccess: () -> Unit
 ) {
@@ -111,6 +115,7 @@ fun LoginScreen(
                 ?: UmCampusData.faculties.first()
         )
     }
+    var selectedRole by remember { mutableStateOf("student") }
     var facultyExpanded by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -120,7 +125,7 @@ fun LoginScreen(
     val startDeviceGoogleSignIn = {
         isDeviceGoogleLoading = true
         validationError = null
-        onPendingStudentInfoChanged(email.trim(), fullName.trim(), selectedFaculty.name)
+        onPendingStudentInfoChanged(email.trim(), fullName.trim(), selectedFaculty.name, selectedRole)
         onGoogleSignInClicked(
             context = context,
             credentialManager = credentialManager,
@@ -230,12 +235,12 @@ fun LoginScreen(
                         }
                         Column {
                             Text(
-                                text = "UM Siswa Mail Login",
+                                text = if (selectedRole == "technician") "Mili Admin Mail Login" else "UM Siswa Mail Login",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MiliInkDark
                             )
                             Text(
-                                text = "Use @siswa.um.edu.my or @um.edu.my",
+                                text = if (selectedRole == "technician") "Use @staff.um.edu.my" else "Use @siswa.um.edu.my",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MiliInkMuted
                             )
@@ -245,7 +250,7 @@ fun LoginScreen(
                     OutlinedTextField(
                         value = fullName,
                         onValueChange = { fullName = it },
-                        label = { Text("Student Name") },
+                        label = { Text(if (selectedRole == "technician") "Mili Admin Name" else "Student Name") },
                         placeholder = { Text("e.g., Nadiyah Aqilah") },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
@@ -267,8 +272,8 @@ fun LoginScreen(
                                 selectedFaculty = UmCampusData.inferFacultyFromEmail(it)
                             }
                         },
-                        label = { Text("UM Siswa Mail") },
-                        placeholder = { Text("24211204@siswa.um.edu.my") },
+                        label = { Text(if (selectedRole == "technician") "Mili Admin Mail" else "UM Siswa Mail") },
+                        placeholder = { Text(if (selectedRole == "technician") "name@staff.um.edu.my" else "24211204@siswa.um.edu.my") },
                         leadingIcon = {
                             Icon(Icons.Default.Email, contentDescription = null, tint = MiliTealPrimary)
                         },
@@ -276,7 +281,7 @@ fun LoginScreen(
                         singleLine = true,
                         isError = email.isNotBlank() && !UmCampusData.isValidUmEmail(email),
                         supportingText = if (email.isNotBlank() && !UmCampusData.isValidUmEmail(email)) {
-                            { Text("Only @siswa.um.edu.my or @um.edu.my emails are allowed") }
+                            { Text(if (selectedRole == "technician") "Only @staff.um.edu.my emails are allowed" else "Only @siswa.um.edu.my emails are allowed") }
                         } else null,
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -294,7 +299,7 @@ fun LoginScreen(
                             password = it
                             if (validationError != null) validationError = null
                         },
-                        label = { Text("Siswa Password") },
+                        label = { Text(if (selectedRole == "technician") "Password" else "Siswa Password") },
                         placeholder = { Text("Enter any password") },
                         leadingIcon = {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = MiliTealPrimary)
@@ -371,13 +376,44 @@ fun LoginScreen(
                         }
                     }
 
+                    // Role selector (student / technician)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        listOf("student" to "Student", "technician" to "Mili Admin").forEach { (value, label) ->
+                            val active = selectedRole == value
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (active) MiliTealPrimary else MiliTealGlow.copy(alpha = 0.45f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { selectedRole = value }
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) Color.White else MiliInkDark,
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp)
+                                )
+                            }
+                        }
+                    }
+
                     // Siswa Mail form sign-in (accepts any non-empty password for demo testing)
                     Button(
                         onClick = {
                             val cleanEmail = email.trim().lowercase()
                             when {
                                 !UmCampusData.isValidUmEmail(cleanEmail) -> {
-                                    validationError = "Please enter a valid UM Siswa Mail ending in @siswa.um.edu.my or @um.edu.my."
+                                    validationError = "Please enter a valid UM Mail ending in @siswa.um.edu.my or @staff.um.edu.my."
+                                }
+                                selectedRole == "student" && !cleanEmail.endsWith("@siswa.um.edu.my") -> {
+                                    validationError = "Student login requires a Siswa Mail ending in @siswa.um.edu.my."
+                                }
+                                selectedRole == "technician" && !UmCampusData.isStaffEmail(cleanEmail) -> {
+                                    validationError = "Mili Admin login requires a staff email ending in @staff.um.edu.my."
                                 }
                                 password.isBlank() -> {
                                     validationError = "Please enter your password to sign in."
@@ -390,14 +426,15 @@ fun LoginScreen(
                                             .replaceFirstChar { it.uppercase() }
                                             .let { if (it.all(Char::isDigit)) "UM Student ($it)" else it }
                                     }
-                                    onPendingStudentInfoChanged(cleanEmail, resolvedName, selectedFaculty.name)
+                                    onPendingStudentInfoChanged(cleanEmail, resolvedName, selectedFaculty.name, selectedRole)
                                     onLocalStudentSignIn(
                                         DemoStudentAccount(
                                             id = "siswa_$matric",
                                             fullName = resolvedName,
                                             siswaEmail = cleanEmail,
                                             facultyName = selectedFaculty.name,
-                                            matricNumber = matric
+                                            matricNumber = matric,
+                                            role = selectedRole
                                         )
                                     )
                                 }
@@ -415,7 +452,7 @@ fun LoginScreen(
                             .testTag("login_siswa_button")
                     ) {
                         Text(
-                            text = "Sign In with Siswa Mail",
+                            text = if (selectedRole == "technician") "Sign In with Mili Admin Mail" else "Sign In with Siswa Mail",
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
@@ -459,7 +496,7 @@ fun LoginScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Continue with Google (Siswa Mail)",
+                            text = if (selectedRole == "technician") "Continue with Google (Mili Admin Mail)" else "Continue with Google (Siswa Mail)",
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
@@ -471,12 +508,38 @@ fun LoginScreen(
     }
 
     if (showGooglePicker) {
+        val pickerAccounts = if (selectedRole == "technician") UmCampusData.sampleTechnicianAccounts else UmCampusData.sampleGoogleAccounts
         GoogleSiswaAccountPickerDialog(
+            accounts = pickerAccounts,
             isLoadingDeviceAuth = isDeviceGoogleLoading,
             onSelectSampleAccount = { account ->
-                showGooglePicker = false
-                onPendingStudentInfoChanged(account.siswaEmail, account.fullName, account.facultyName)
-                onLocalStudentSignIn(account)
+                val emailOk = if (selectedRole == "student") {
+                    account.siswaEmail.trim().lowercase().endsWith("@siswa.um.edu.my")
+                } else {
+                    UmCampusData.isStaffEmail(account.siswaEmail)
+                }
+                if (!emailOk) {
+                    validationError = if (selectedRole == "student") {
+                        "Student login requires a Siswa Mail ending in @siswa.um.edu.my."
+                    } else {
+                        "Mili Admin login requires a staff email ending in @staff.um.edu.my."
+                    }
+                    showGooglePicker = false
+                } else {
+                    showGooglePicker = false
+                    onPendingStudentInfoChanged(account.siswaEmail, account.fullName, account.facultyName, account.role)
+                    // Sign in via Firebase Auth (anonymous) so Firestore rules (request.auth) apply.
+                    // Sign out first so each demo login gets a fresh Firebase identity.
+                    scope.launch {
+                        try {
+                            Firebase.auth.signOut()
+                            Firebase.auth.signInAnonymously().await()
+                            onAuthSuccess()
+                        } catch (e: Exception) {
+                            validationError = e.localizedMessage ?: "Demo sign-in failed."
+                        }
+                    }
+                }
             },
             onUseDeviceGoogleAccount = {
                 startDeviceGoogleSignIn()
@@ -490,6 +553,7 @@ fun LoginScreen(
 
 @Composable
 private fun GoogleSiswaAccountPickerDialog(
+    accounts: List<DemoStudentAccount>,
     isLoadingDeviceAuth: Boolean,
     onSelectSampleAccount: (DemoStudentAccount) -> Unit,
     onUseDeviceGoogleAccount: () -> Unit,
@@ -549,7 +613,7 @@ private fun GoogleSiswaAccountPickerDialog(
 
                 HorizontalDivider(color = MiliInkMuted.copy(alpha = 0.16f))
 
-                UmCampusData.sampleGoogleAccounts.forEachIndexed { idx, account ->
+                accounts.forEachIndexed { idx, account ->
                     val initials = account.fullName.split(" ")
                         .filter { it.isNotBlank() }
                         .take(2)

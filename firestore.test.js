@@ -205,3 +205,76 @@ test("Campus facility_reviews & faculty_leaderboard require UM campus filter and
     })
   );
 });
+
+test("Shared reports readable by all signed-in; status update only technician", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID, fullName: "Alice", siswaEmail: "a@siswa.um.edu.my",
+      faculty: "FSKTM", matricNumber: "1", points: 0, role: "student",
+      completedMissionIds: [], claimedRewardIds: [], createdAt: now, updatedAt: now,
+    });
+    await ctx.firestore().collection("users").doc(BOB_UID).set({
+      userId: BOB_UID, fullName: "Bob", siswaEmail: "b@siswa.um.edu.my",
+      faculty: "FSKTM", matricNumber: "2", points: 0, role: "technician",
+      completedMissionIds: [], claimedRewardIds: [], createdAt: now, updatedAt: now,
+    });
+  });
+
+  await assertSucceeds(
+    aliceDb.collection("reports").doc("rep_shared").set({
+      userId: ALICE_UID, facultyName: "FSKTM", facilityType: "DISPENSER",
+      floorLocation: "L1", issueTags: [], description: "Empty", emailDraft: "draft",
+      recipientEmail: "hep_maintenance@um.edu.my", status: "submitted",
+      createdAt: now, updatedAt: now,
+    })
+  );
+  await assertSucceeds(bobDb.collection("reports").doc("rep_shared").get());
+
+  // student cannot change status
+  await assertFails(
+    aliceDb.collection("reports").doc("rep_shared").update({ status: "done", updatedAt: new Date() })
+  );
+  // technician can
+  await assertSucceeds(
+    bobDb.collection("reports").doc("rep_shared").update({ status: "under_review", updatedAt: new Date() })
+  );
+});
+
+test("Notifications: student can only create new_report for technician for owned report", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID, fullName: "Alice", siswaEmail: "a@siswa.um.edu.my",
+      faculty: "FSKTM", matricNumber: "1", points: 0, role: "student",
+      completedMissionIds: [], claimedRewardIds: [], createdAt: now, updatedAt: now,
+    });
+    await ctx.firestore().collection("reports").doc("rep_owned").set({
+      userId: ALICE_UID, facultyName: "FSKTM", facilityType: "DISPENSER",
+      floorLocation: "L1", issueTags: [], description: "Empty", emailDraft: "draft",
+      recipientEmail: "hep_maintenance@um.edu.my", status: "submitted",
+      createdAt: now, updatedAt: now,
+    });
+  });
+
+  // valid new_report notification by owner succeeds
+  await assertSucceeds(
+    aliceDb.collection("notifications").doc("n1").set({
+      recipientRole: "technician", recipientUserId: "", type: "new_report",
+      title: "New", body: "b", relatedReportId: "rep_owned", read: false, createdAt: now,
+    })
+  );
+  // arbitrary notification by student fails
+  await assertFails(
+    aliceDb.collection("notifications").doc("n2").set({
+      recipientUserId: ALICE_UID, recipientRole: "", type: "status_changed",
+      title: "x", body: "y", relatedReportId: "rep_owned", read: false, createdAt: now,
+    })
+  );
+});

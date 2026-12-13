@@ -174,7 +174,7 @@ fun ReportScreen(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Report to Technician",
+                        text = "Report to Mili Admin",
                         style = MaterialTheme.typography.headlineSmall,
                         color = MiliRoseAccent
                     )
@@ -530,13 +530,16 @@ fun ReportScreen(
                                             ?.removePrefix("Subject:")
                                             ?.trim()
                                             ?: "UM Campus Maintenance Report - ${selectedFaculty.code}"
-                                        val mailIntent = Intent(Intent.ACTION_SENDTO).apply {
-                                            data = Uri.parse("mailto:")
+                                        val mailtoUri = Uri.parse("mailto:${Uri.encode(UmCampusData.UM_MAINTENANCE_EMAIL)}?subject=${Uri.encode(subject)}&body=${Uri.encode(draftText)}")
+                                        val mailIntent = Intent(Intent.ACTION_SENDTO, mailtoUri).apply {
                                             putExtra(Intent.EXTRA_EMAIL, arrayOf(UmCampusData.UM_MAINTENANCE_EMAIL))
                                             putExtra(Intent.EXTRA_SUBJECT, subject)
                                             putExtra(Intent.EXTRA_TEXT, draftText)
                                         }
-                                        runCatching { context.startActivity(mailIntent) }
+                                        val chooser = Intent.createChooser(mailIntent, "Send Maintenance Report via...")
+                                        runCatching { context.startActivity(chooser) }.onFailure {
+                                            onShowMessage("Report saved! No email client found to launch.")
+                                        }
                                     },
                                     enabled = draftText.isNotBlank(),
                                     shape = RoundedCornerShape(16.dp),

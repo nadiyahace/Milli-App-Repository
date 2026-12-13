@@ -1,5 +1,7 @@
 package com.example.data
 
+import android.util.Log
+
 import com.example.data.model.CampusFacilityPin
 import com.example.data.model.EcoReward
 import com.example.data.model.FacilityReview
@@ -36,6 +38,8 @@ class MiliRepository(
     private val localFacilityReviewsFlow = MutableStateFlow<List<FacilityReview>>(emptyList())
     private val localUserReviewsFlow = MutableStateFlow<List<UserReviewHistory>>(emptyList())
     private val localUserReportsFlow = MutableStateFlow<List<TechnicianReport>>(emptyList())
+    private val localSharedReportsFlow = MutableStateFlow<List<TechnicianReport>>(emptyList())
+    private val localNotificationsFlow = MutableStateFlow<List<com.example.data.model.Notification>>(emptyList())
     private val localLeaderboardFlow = MutableStateFlow(defaultLeaderboard())
 
     private fun defaultLeaderboard(): List<FacultyLeaderboardEntry> {
@@ -120,6 +124,48 @@ class MiliRepository(
         }
     }
 
+    fun observeSharedReports(): Flow<List<TechnicianReport>> {
+        if (!useFirestore()) return localSharedReportsFlow
+        return db.collection("reports")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    TechnicianReport::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }
+    }
+
+    fun observeNotifications(userId: String, includeTechnician: Boolean = false): Flow<List<com.example.data.model.Notification>> {
+        if (!useFirestore()) return localNotificationsFlow
+        val ownFlow = db.collection("notifications")
+            .whereEqualTo("recipientUserId", userId)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    com.example.data.model.Notification::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }
+        if (!includeTechnician) {
+            return ownFlow
+        }
+        // Technicians also receive notifications addressed to the technician role.
+        val technicianFlow = db.collection("notifications")
+            .whereEqualTo("recipientRole", "technician")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    com.example.data.model.Notification::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                ).sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }
+        return kotlinx.coroutines.flow.combine(ownFlow, technicianFlow) { a, b ->
+            (a + b).distinctBy { if (it.id.isBlank()) "${it.type}_${it.relatedReportId}_${it.createdAt?.seconds}" else it.id }
+                .sortedByDescending { it.createdAt?.seconds ?: 0L }
+        }
+    }
+
     fun observeUserReports(userId: String): Flow<List<TechnicianReport>> {
         if (!useFirestore()) return localUserReportsFlow
         return flow {
@@ -159,7 +205,9 @@ class MiliRepository(
         siswaEmail: String,
         googleEmail: String,
         facultyName: String,
-        matricNumber: String
+        matricNumber: String,
+        role: String = "student",
+        allowRoleRepair: Boolean = false
     ): Result<Unit> {
         val safeName = fullName.trim().ifBlank { "UM Student" }.take(100)
         val safeGoogleEmail = googleEmail.trim().take(160)
@@ -171,7 +219,8 @@ class MiliRepository(
         val safeMatric = matricNumber.trim().ifBlank { UmCampusData.inferMatricFromEmail(safeEmail) }.take(32)
 
         if (!useFirestore()) {
-            if (localProfileFlow.value == null) {
+            val current = localProfileFlow.value
+            if (current == null) {
                 localProfileFlow.value = UserProfile(
                     id = safeMatric,
                     userId = safeMatric,
@@ -180,12 +229,15 @@ class MiliRepository(
                     googleEmail = safeGoogleEmail,
                     faculty = safeFaculty,
                     matricNumber = safeMatric,
+                    role = role,
                     points = 50L,
                     completedMissionIds = emptyList(),
                     claimedRewardIds = emptyList(),
                     createdAt = Timestamp.now(),
                     updatedAt = Timestamp.now()
                 )
+            } else if (allowRoleRepair && current.role != role) {
+                localProfileFlow.value = current.copy(role = role, updatedAt = Timestamp.now())
             }
             return Result.success(Unit)
         }
@@ -199,7 +251,14 @@ class MiliRepository(
         return try {
             val userRef = db.collection("users").document(uid)
             val existing = userRef.get().await()
-            if (!existing.exists()) {
+            val existingRole = existing.getString("role")
+            val roleMismatch = existingRole.isNullOrBlank() || existingRole != role
+            if (existing.exists() && allowRoleRepair && roleMismatch) {
+                // Repair a stale or missing role by recreating the owner profile.
+                userRef.delete().await()
+            }
+            val shouldCreate = !existing.exists() || (allowRoleRepair && roleMismatch)
+            if (shouldCreate) {
                 val payload = mapOf(
                     "userId" to uid,
                     "fullName" to safeName,
@@ -207,6 +266,7 @@ class MiliRepository(
                     "googleEmail" to safeGoogleEmail,
                     "faculty" to safeFaculty,
                     "matricNumber" to safeMatric,
+                    "role" to role,
                     "points" to 50L,
                     "completedMissionIds" to emptyList<String>(),
                     "claimedRewardIds" to emptyList<String>(),
@@ -216,24 +276,28 @@ class MiliRepository(
                 userRef.set(payload).await()
             }
 
-            val existingBoard = db.collection("faculty_leaderboard")
-                .whereEqualTo("campus", "UM")
-                .get()
-                .await()
-            if (existingBoard.isEmpty) {
-                defaultLeaderboard().forEach { entry ->
-                    db.collection("faculty_leaderboard").document(entry.id).set(
-                        mapOf(
-                            "campus" to "UM",
-                            "facultyCode" to entry.facultyCode,
-                            "facultyName" to entry.facultyName,
-                            "totalPoints" to entry.totalPoints,
-                            "reviewCount" to entry.reviewCount,
-                            "reportCount" to entry.reportCount,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
+            try {
+                val existingBoard = db.collection("faculty_leaderboard")
+                    .whereEqualTo("campus", "UM")
+                    .get()
+                    .await()
+                if (existingBoard.isEmpty) {
+                    defaultLeaderboard().forEach { entry ->
+                        db.collection("faculty_leaderboard").document(entry.id).set(
+                            mapOf(
+                                "campus" to "UM",
+                                "facultyCode" to entry.facultyCode,
+                                "facultyName" to entry.facultyName,
+                                "totalPoints" to entry.totalPoints,
+                                "reviewCount" to entry.reviewCount,
+                                "reportCount" to entry.reportCount,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
                 }
+            } catch (e: Exception) {
+                Log.w("MiliRepository", "Leaderboard check/seed skipped: ${e.message}")
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -452,11 +516,29 @@ class MiliRepository(
                 updatedAt = now
             )
             localUserReportsFlow.value = listOf(report) + localUserReportsFlow.value
-            localProfileFlow.value = profile.copy(
-                points = (profile.points + 40L).coerceAtMost(100_000L),
-                updatedAt = now
-            )
-            updateLocalLeaderboard(facultyId, pointsDelta = 40L, reviewDelta = 0L, reportDelta = 1L)
+            localSharedReportsFlow.value = listOf(report) + localSharedReportsFlow.value
+            localNotificationsFlow.value = listOf(
+                com.example.data.model.Notification(
+                    id = "notif_submit_${reportId}",
+                    recipientUserId = profile.userId,
+                    type = "report_submitted",
+                    title = "Report submitted",
+                    body = "Your report for ${facultyName} has been submitted.",
+                    relatedReportId = reportId,
+                    read = false,
+                    createdAt = now
+                ),
+                com.example.data.model.Notification(
+                    id = "notif_${reportId}",
+                    recipientRole = "technician",
+                    type = "new_report",
+                    title = "New Campus Report",
+                    body = "${facultyName}: ${description.take(80)}",
+                    relatedReportId = reportId,
+                    read = false,
+                    createdAt = now
+                )
+            ) + localNotificationsFlow.value
             return Result.success(Unit)
         }
 
@@ -484,24 +566,137 @@ class MiliRepository(
                 .collection("reports").document(reportId)
                 .set(payload).await()
 
-            db.collection("users").document(uid).update(
+            db.collection("reports").document(reportId).set(payload).await()
+
+            db.collection("notifications").add(
                 mapOf(
-                    "points" to (profile.points + 40L).coerceAtMost(100_000L),
-                    "updatedAt" to FieldValue.serverTimestamp()
+                    "recipientUserId" to uid,
+                    "recipientRole" to "",
+                    "type" to "report_submitted",
+                    "title" to "Report submitted",
+                    "body" to "Your report for ${facultyName} has been submitted.",
+                    "relatedReportId" to reportId,
+                    "read" to false,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            db.collection("notifications").add(
+                mapOf(
+                    "recipientRole" to "technician",
+                    "recipientUserId" to "",
+                    "type" to "new_report",
+                    "title" to "New Campus Report",
+                    "body" to "${facultyName}: ${description.trim().take(80)}",
+                    "relatedReportId" to reportId,
+                    "read" to false,
+                    "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
 
-            incrementFacultyScore(
-                facultyId = facultyId,
-                pointsDelta = 40L,
-                reviewDelta = 0L,
-                reportDelta = 1L
-            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateReportStatus(
+        reportId: String,
+        ownerUserId: String,
+        newStatus: String,
+        awardPoints: Boolean = true
+    ): Result<Unit> {
+        if (!useFirestore()) {
+            val now = Timestamp.now()
+            fun update(list: MutableList<TechnicianReport>) {
+                val idx = list.indexOfFirst { it.id == reportId }
+                if (idx >= 0) {
+                    val old = list[idx]
+                    list[idx] = old.copy(status = newStatus, updatedAt = now, pointsAwarded = if (newStatus == ReportStatus.done.stored) true else old.pointsAwarded)
+                }
+            }
+            update(localUserReportsFlow.value.toMutableList()) // not mutate flow directly; handle below
+            // Update flows immutably
+            localUserReportsFlow.value = localUserReportsFlow.value.map { if (it.id == reportId) it.copy(status = newStatus, updatedAt = now) else it }
+            localSharedReportsFlow.value = localSharedReportsFlow.value.map { if (it.id == reportId) it.copy(status = newStatus, updatedAt = now) else it }
+            if (newStatus == ReportStatus.done.stored && awardPoints) {
+                // award 40 points locally to owner if not already
+                val report = localSharedReportsFlow.value.firstOrNull { it.id == reportId }
+                if (report != null && !report.pointsAwarded) {
+                    localProfileFlow.value = localProfileFlow.value?.let { p ->
+                        if (p.userId == ownerUserId || p.userId.isBlank()) p.copy(points = (p.points + 40L).coerceAtMost(100_000L), updatedAt = now) else p
+                    }
+                    // update leaderboard by faculty? skip faculty lookup here; increment default fsktm
+                    updateLocalLeaderboard("fsktm", pointsDelta = 40L, reviewDelta = 0L, reportDelta = 1L)
+                }
+            }
+            if (newStatus == ReportStatus.done.stored || newStatus == ReportStatus.under_review.stored || newStatus == ReportStatus.under_maintenance.stored) {
+                localNotificationsFlow.value = listOf(
+                    com.example.data.model.Notification(
+                        id = "notif_status_${reportId}_${System.currentTimeMillis()}",
+                        recipientUserId = ownerUserId,
+                        type = "status_changed",
+                        title = "Report status updated",
+                        body = "Your report is now ${ReportStatus.fromStored(newStatus).label}.",
+                        relatedReportId = reportId,
+                        read = false,
+                        createdAt = now
+                    )
+                ) + localNotificationsFlow.value
+            }
+            return Result.success(Unit)
+        }
+
+        val uid = try { requireUserId() } catch (e: Exception) { return Result.failure(e) }
+        // only technicians enforce via rules; client assumes technician role
+        val path = "reports/$reportId"
+        return try {
+            val now = FieldValue.serverTimestamp()
+            val reportRef = db.collection("reports").document(reportId)
+            val existing = reportRef.get().await()
+            val alreadyAwarded = existing.getBoolean("pointsAwarded") == true
+            val ownerUid = existing.getString("userId") ?: ownerUserId
+
+            db.collection("reports").document(reportId).update(
+                mapOf("status" to newStatus, "updatedAt" to now, "pointsAwarded" to (alreadyAwarded || newStatus == ReportStatus.done.stored))
+            ).await()
+            db.collection("users").document(ownerUid).collection("reports").document(reportId).update(
+                mapOf("status" to newStatus, "updatedAt" to now)
+            ).await()
+
+            if (newStatus == ReportStatus.done.stored && !alreadyAwarded && awardPoints) {
+                val userRef = db.collection("users").document(ownerUid)
+                val userSnap = userRef.get().await()
+                val currentPoints = userSnap.getLong("points") ?: 0L
+                userRef.update(
+                    mapOf("points" to (currentPoints + 40L).coerceAtMost(100_000L), "updatedAt" to FieldValue.serverTimestamp())
+                ).await()
+
+                val facultyName = existing.getString("facultyName").orEmpty()
+                val facultyId = UmCampusData.faculties.firstOrNull { it.name == facultyName }?.id ?: "fsktm"
+                incrementFacultyScore(facultyId = facultyId, pointsDelta = 40L, reviewDelta = 0L, reportDelta = 1L)
+            }
+
+            db.collection("notifications").add(
+                mapOf(
+                    "recipientUserId" to ownerUid,
+                    "recipientRole" to "",
+                    "type" to "status_changed",
+                    "title" to "Report status updated",
+                    "body" to "Your report is now ${ReportStatus.fromStored(newStatus).label}.",
+                    "relatedReportId" to reportId,
+                    "read" to false,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
@@ -618,6 +813,21 @@ class MiliRepository(
                 )
             } else entry
         }.sortedByDescending { it.totalPoints }
+    }
+
+    suspend fun markNotificationRead(notificationId: String): Result<Unit> {
+        if (!useFirestore()) {
+            localNotificationsFlow.value = localNotificationsFlow.value.map { if (it.id == notificationId) it.copy(read = true) else it }
+            return Result.success(Unit)
+        }
+        return try {
+            db.collection("notifications").document(notificationId).update("read", true).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     private suspend fun incrementFacultyScore(

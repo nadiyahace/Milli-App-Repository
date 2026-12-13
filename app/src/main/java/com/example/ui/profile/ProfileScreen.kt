@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.data.UmCampusData
+import com.example.data.model.ReportStatus
 import com.example.data.model.TechnicianReport
 import com.example.data.model.UserProfile
 import com.example.data.model.UserReviewHistory
@@ -82,6 +83,7 @@ fun ProfileScreen(
     userProfile: UserProfile?,
     reviews: List<UserReviewHistory>,
     reports: List<TechnicianReport>,
+    sharedReports: List<TechnicianReport> = emptyList(),
     onUpdateIdentity: (fullName: String, siswaEmail: String, faculty: String, matric: String) -> Unit,
     onLogout: () -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 110.dp)
@@ -214,7 +216,7 @@ fun ProfileScreen(
                                     color = MiliInkDark
                                 )
                                 Text(
-                                    text = "Add your @siswa.um.edu.my email and faculty to auto-fill technician reports.",
+                                    text = "Add your @siswa.um.edu.my email and faculty to auto-fill Mili Admin reports.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MiliInkMuted
                                 )
@@ -282,6 +284,12 @@ fun ProfileScreen(
                         text = { Text("My Reports (${reports.size})") },
                         icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
+                    Tab(
+                        selected = selectedHistoryTab == 2,
+                        onClick = { selectedHistoryTab = 2 },
+                        text = { Text("Campus Reports (${sharedReports.size})") },
+                        icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    )
                 }
             }
 
@@ -297,7 +305,7 @@ fun ProfileScreen(
                         UserReviewCard(rev)
                     }
                 }
-            } else {
+            } else if (selectedHistoryTab == 1) {
                 if (reports.isEmpty()) {
                     item {
                         EmptyHistoryCard(
@@ -306,6 +314,18 @@ fun ProfileScreen(
                     }
                 } else {
                     items(reports, key = { it.id }) { rep ->
+                        UserReportCard(rep)
+                    }
+                }
+            } else {
+                if (sharedReports.isEmpty()) {
+                    item {
+                        EmptyHistoryCard(
+                            text = "No campus reports yet."
+                        )
+                    }
+                } else {
+                    items(sharedReports, key = { it.id }) { rep ->
                         UserReportCard(rep)
                     }
                 }
@@ -455,7 +475,7 @@ private fun UserReportCard(report: TechnicianReport) {
                     color = MiliTealGlow
                 ) {
                     Text(
-                        text = report.status.replace("_", " ").uppercase(),
+                        text = com.example.data.model.ReportStatus.fromStored(report.status).label.uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = MiliDeepOcean,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)

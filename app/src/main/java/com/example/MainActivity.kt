@@ -2,6 +2,7 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import com.example.core.configureAppCheck
 import com.example.data.GeminiAiRepository
 import com.example.data.MiliRepository
 import com.example.data.UmCampusData
+import com.example.data.ai.InsightsUiState
 import com.example.data.model.CampusFacilityPin
 import com.example.data.model.DemoStudentAccount
 import com.example.data.model.FacilityType
@@ -65,8 +67,12 @@ import com.example.ui.auth.signOut
 import com.example.ui.components.MainTab
 import com.example.ui.components.MiliWavyBottomBar
 import com.example.ui.home.HomeScreen
+import com.example.ui.technician.TechnicianHomeScreen
+import com.example.ui.components.TechnicianTab
+import com.example.ui.components.MiliTechnicianBottomBar
 import com.example.ui.maps.MapsScreen
 import com.example.ui.profile.ProfileScreen
+import com.example.ui.notifications.NotificationsScreen
 import com.example.ui.report.ReportScreen
 import com.example.ui.splash.AnimatedSplashScreen
 import com.example.ui.theme.MiliCreamYellow
@@ -100,6 +106,12 @@ data object ProfileRoute
 @Serializable
 data object ReportRoute
 
+@Serializable
+data object NotificationsRoute
+
+@Serializable
+data object TechnicianHomeRoute
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -126,6 +138,7 @@ private fun MiliRootApp() {
     var pendingSiswaEmail by remember { mutableStateOf("") }
     var pendingFullName by remember { mutableStateOf("") }
     var pendingFaculty by remember { mutableStateOf(UmCampusData.faculties.first().name) }
+    var pendingRole by remember { mutableStateOf("student") }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
@@ -167,10 +180,11 @@ private fun MiliRootApp() {
             pendingSiswaEmail = pendingSiswaEmail,
             pendingFullName = pendingFullName,
             pendingFaculty = pendingFaculty,
-            onPendingStudentInfoChanged = { email, fullName, faculty ->
+            onPendingStudentInfoChanged = { email, fullName, faculty, role ->
                 pendingSiswaEmail = email
                 pendingFullName = fullName
                 pendingFaculty = faculty
+                pendingRole = role
             },
             onLocalStudentSignIn = { account ->
                 demoStudent = account
@@ -189,10 +203,12 @@ private fun MiliRootApp() {
                 pendingSiswaEmail = pendingSiswaEmail,
                 pendingFullName = pendingFullName,
                 pendingFaculty = pendingFaculty,
+                pendingRole = pendingRole,
                 onSignOut = {
                     demoStudent = null
                     pendingSiswaEmail = ""
                     pendingFullName = ""
+                    pendingRole = "student"
                     if (signedInUser != null) {
                         signOut(
                             credentialManager = credentialManager,
@@ -216,6 +232,7 @@ private fun AuthenticatedMiliShell(
     pendingSiswaEmail: String,
     pendingFullName: String,
     pendingFaculty: String,
+    pendingRole: String,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -250,7 +267,9 @@ private fun AuthenticatedMiliShell(
                 siswaEmail = demoStudent.siswaEmail,
                 googleEmail = demoStudent.siswaEmail,
                 facultyName = demoStudent.facultyName,
-                matricNumber = demoStudent.matricNumber
+                matricNumber = demoStudent.matricNumber,
+                role = demoStudent.role,
+                allowRoleRepair = true
             )
         } else if (firebaseUser != null) {
             val chosenEmail = if (UmCampusData.isValidUmEmail(pendingSiswaEmail)) {
@@ -265,13 +284,24 @@ private fun AuthenticatedMiliShell(
                 UmCampusData.faculties.any { it.name == facName }
             } ?: UmCampusData.inferFacultyFromEmail(chosenEmail).name
             val matric = UmCampusData.inferMatricFromEmail(chosenEmail)
+            val chosenRole = if (pendingRole == "technician" && UmCampusData.isStaffEmail(chosenEmail)) {
+                "technician"
+            } else {
+                "student"
+            }
+            val isDemoAccount = (UmCampusData.sampleGoogleAccounts + UmCampusData.sampleTechnicianAccounts)
+                .any { it.siswaEmail.equals(chosenEmail, ignoreCase = true) }
+            val allowRoleRepair = isDemoAccount ||
+                (chosenRole == "technician" && UmCampusData.isStaffEmail(chosenEmail))
 
             viewModel.initializeStudentProfile(
                 fullName = chosenName,
                 siswaEmail = chosenEmail,
                 googleEmail = firebaseUser.email.orEmpty(),
                 facultyName = chosenFaculty,
-                matricNumber = matric
+                matricNumber = matric,
+                role = chosenRole,
+                allowRoleRepair = allowRoleRepair
             )
         }
     }
@@ -280,9 +310,13 @@ private fun AuthenticatedMiliShell(
     val facilityReviewsState by viewModel.facilityReviewsState.collectAsStateWithLifecycle()
     val userReviewsState by viewModel.userReviewsState.collectAsStateWithLifecycle()
     val userReportsState by viewModel.userReportsState.collectAsStateWithLifecycle()
+    val sharedReportsState by viewModel.sharedReportsState.collectAsStateWithLifecycle()
+    val notificationsState by viewModel.notificationsState.collectAsStateWithLifecycle()
     val leaderboardState by viewModel.leaderboardState.collectAsStateWithLifecycle()
     val emailDraftState by viewModel.emailDraftState.collectAsStateWithLifecycle()
     val mapsGroundingState by viewModel.mapsGroundingState.collectAsStateWithLifecycle()
+    val recommendationState by viewModel.recommendationState.collectAsStateWithLifecycle()
+    val insightsState by viewModel.insightsState.collectAsStateWithLifecycle()
     val actionMessage by viewModel.actionMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(actionMessage) {
@@ -296,6 +330,8 @@ private fun AuthenticatedMiliShell(
     val facilityReviews = (facilityReviewsState as? UiState.Success)?.data.orEmpty()
     val userReviews = (userReviewsState as? UiState.Success)?.data.orEmpty()
     val userReports = (userReportsState as? UiState.Success)?.data.orEmpty()
+    val sharedReports = (sharedReportsState as? UiState.Success)?.data.orEmpty()
+    val allNotifications = (notificationsState as? UiState.Success)?.data.orEmpty()
     val leaderboard = (leaderboardState as? UiState.Success)?.data.orEmpty()
 
     var selectedMapFilter by remember { mutableStateOf<FacilityType?>(null) }
@@ -307,6 +343,10 @@ private fun AuthenticatedMiliShell(
     val currentDestination = backStackEntry?.destination
 
     val isReportRoute = currentDestination?.hasRoute<ReportRoute>() == true
+    val isTabRoot = currentDestination?.hasRoute<HomeRoute>() == true ||
+        currentDestination?.hasRoute<MapsRoute>() == true ||
+        currentDestination?.hasRoute<ActivitiesRoute>() == true ||
+        currentDestination?.hasRoute<ProfileRoute>() == true
     val selectedTab = when {
         currentDestination?.hasRoute<MapsRoute>() == true -> MainTab.MAPS
         currentDestination?.hasRoute<ActivitiesRoute>() == true -> MainTab.ACTIVITIES
@@ -330,12 +370,35 @@ private fun AuthenticatedMiliShell(
         }
     }
 
+    BackHandler(enabled = isTabRoot && selectedTab != MainTab.HOME) {
+        navigateToTab(MainTab.HOME)
+    }
+
     val openReportFlow: (CampusFacilityPin?) -> Unit = { pin ->
         reportPrefilledPin = pin
         viewModel.resetEmailDraft()
         navController.navigate(ReportRoute) {
             launchSingleTop = true
         }
+    }
+
+    val isTechnician = (userProfile?.role ?: pendingRole) == "technician"
+    val notifications = if (isTechnician) allNotifications else allNotifications.filter { it.recipientRole != "technician" }
+    val unreadNotifications = notifications.count { !it.read }
+    if (isTechnician) {
+        TechnicianMiliShell(
+            sessionKey = sessionKey,
+            viewModel = viewModel,
+            sharedReports = sharedReports,
+            notifications = notifications,
+            unreadNotifications = unreadNotifications,
+            insightsState = insightsState,
+            onRequestInsights = { viewModel.requestInsights() },
+            onSignOut = onSignOut,
+            snackbarHostState = snackbarHostState,
+            scope = scope
+        )
+        return
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -370,7 +433,7 @@ private fun AuthenticatedMiliShell(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Build,
-                                contentDescription = "Report to Technician"
+                                contentDescription = "Report to Mili Admin"
                             )
                         }
                         Spacer(modifier = Modifier.height(20.dp))
@@ -419,6 +482,8 @@ private fun AuthenticatedMiliShell(
                         composable<HomeRoute> {
                             HomeScreen(
                                 userProfile = userProfile,
+                                unreadNotifications = unreadNotifications,
+                                onOpenNotifications = { navController.navigate(NotificationsRoute) { launchSingleTop = true } },
                                 onOpenMapFilter = { filter ->
                                     selectedMapFilter = filter
                                     selectedMapPin = null
@@ -438,6 +503,8 @@ private fun AuthenticatedMiliShell(
 
                         composable<MapsRoute> {
                             MapsScreen(
+                                recommendationState = recommendationState,
+                                onRequestRecommendation = { pin -> viewModel.requestFacilityRecommendation(pin) },
                                 selectedFilter = selectedMapFilter,
                                 onFilterChange = { selectedMapFilter = it },
                                 selectedPin = selectedMapPin,
@@ -479,11 +546,21 @@ private fun AuthenticatedMiliShell(
                                 userProfile = userProfile,
                                 reviews = userReviews,
                                 reports = userReports,
+                                sharedReports = sharedReports,
                                 onUpdateIdentity = { name, email, faculty, matric ->
                                     viewModel.updateStudentIdentity(name, email, faculty, matric)
                                 },
                                 onLogout = onSignOut,
                                 bottomContentPadding = contentBottomPadding
+                            )
+                        }
+
+                        composable<NotificationsRoute> {
+                            NotificationsScreen(
+                                notifications = notifications,
+                                reports = sharedReports,
+                                onMarkRead = { id -> viewModel.markNotificationRead(id) },
+                                onBack = { navController.popBackStack() }
                             )
                         }
 
@@ -528,6 +605,61 @@ private fun AuthenticatedMiliShell(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TechnicianMiliShell(
+    sessionKey: String,
+    viewModel: MiliViewModel,
+    sharedReports: List<com.example.data.model.TechnicianReport>,
+    notifications: List<com.example.data.model.Notification>,
+    unreadNotifications: Int,
+    insightsState: InsightsUiState,
+    onRequestInsights: () -> Unit,
+    onSignOut: () -> Unit,
+    snackbarHostState: androidx.compose.material3.SnackbarHostState,
+    scope: kotlinx.coroutines.CoroutineScope
+) {
+    val navController = androidx.navigation.compose.rememberNavController()
+    var selectedTab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(TechnicianTab.REPORTS) }
+    androidx.activity.compose.BackHandler(enabled = selectedTab != TechnicianTab.REPORTS) {
+        selectedTab = TechnicianTab.REPORTS
+    }
+
+    androidx.compose.material3.Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(hostState = snackbarHostState) },
+        bottomBar = {
+            MiliTechnicianBottomBar(
+                selectedTab = selectedTab,
+                onSelectTab = { selectedTab = it }
+            )
+        }
+    ) { _ ->
+        when (selectedTab) {
+            TechnicianTab.REPORTS -> TechnicianHomeScreen(
+                reports = sharedReports,
+                unreadCount = unreadNotifications,
+                insightsState = insightsState,
+                onRequestInsights = onRequestInsights,
+                onOpenNotifications = { selectedTab = TechnicianTab.NOTIFICATIONS },
+                onStatusChange = { report, status -> viewModel.updateReportStatus(report.id, report.userId, status) }
+            )
+            TechnicianTab.NOTIFICATIONS -> NotificationsScreen(
+                notifications = notifications,
+                reports = sharedReports,
+                onMarkRead = { id -> viewModel.markNotificationRead(id) },
+                onBack = { selectedTab = TechnicianTab.REPORTS }
+            )
+            TechnicianTab.PROFILE -> com.example.ui.profile.ProfileScreen(
+                userProfile = (viewModel.userProfileState.value as? com.example.ui.viewmodel.UiState.Success)?.data,
+                reviews = emptyList(),
+                reports = emptyList(),
+                sharedReports = sharedReports,
+                onUpdateIdentity = { _, _, _, _ -> },
+                onLogout = onSignOut
+            )
         }
     }
 }
