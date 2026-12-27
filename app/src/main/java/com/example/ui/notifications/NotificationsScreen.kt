@@ -51,11 +51,34 @@ import com.example.ui.theme.MiliTealPrimary
 fun NotificationsScreen(
     notifications: List<Notification>,
     reports: List<TechnicianReport> = emptyList(),
+    myReports: List<TechnicianReport> = emptyList(),
     onMarkRead: (String) -> Unit,
     onBack: (() -> Unit)? = null,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 100.dp)
 ) {
     onBack?.let { BackHandler(onBack = it) }
+
+    // Surface every report from the Campus Reports data source (shared reports)
+    // as a notification item for ALL logged-in users. Uses the exact same
+    // data source/query as Campus Reports (observeSharedReports), with no
+    // new collection or writes. myReports is kept for compatibility but the
+    // shared list already covers every report.
+    val reportNotifications = (reports + myReports)
+        .distinctBy { it.id }
+        .map { report ->
+        Notification(
+            id = "report_${report.id}",
+            type = "report_status",
+            title = "Report status updated",
+            body = "Your report for ${report.facilityType} - ${report.floorLocation} is now ${ReportStatus.fromStored(report.status).label}",
+            relatedReportId = report.id,
+            read = true,
+            createdAt = report.updatedAt ?: report.createdAt
+        )
+    }
+    val allNotifications = (notifications + reportNotifications)
+        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -102,7 +125,7 @@ fun NotificationsScreen(
                     )
                 }
             }
-            if (notifications.isEmpty()) {
+            if (allNotifications.isEmpty()) {
                 item {
                     Text(
                         text = "No notifications yet.",
@@ -111,7 +134,7 @@ fun NotificationsScreen(
                     )
                 }
             }
-            items(notifications, key = { it.id }) { n ->
+            items(allNotifications, key = { it.id }) { n ->
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
