@@ -1,6 +1,9 @@
+
 package com.example.ui.notifications
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,28 +12,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -54,28 +54,34 @@ fun NotificationsScreen(
     myReports: List<TechnicianReport> = emptyList(),
     onMarkRead: (String) -> Unit,
     onBack: (() -> Unit)? = null,
-    bottomContentPadding: PaddingValues = PaddingValues(bottom = 100.dp)
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 100.dp),
+    showReportNotifications: Boolean = true,
+    applyStatusBarPadding: Boolean = true
 ) {
-    onBack?.let { BackHandler(onBack = it) }
-
-    // Surface every report from the Campus Reports data source (shared reports)
-    // as a notification item for ALL logged-in users. Uses the exact same
-    // data source/query as Campus Reports (observeSharedReports), with no
-    // new collection or writes. myReports is kept for compatibility but the
-    // shared list already covers every report.
-    val reportNotifications = (reports + myReports)
-        .distinctBy { it.id }
-        .map { report ->
-        Notification(
-            id = "report_${report.id}",
-            type = "report_status",
-            title = "Report status updated",
-            body = "Your report for ${report.facilityType} - ${report.floorLocation} is now ${ReportStatus.fromStored(report.status).label}",
-            relatedReportId = report.id,
-            read = true,
-            createdAt = report.updatedAt ?: report.createdAt
-        )
+    onBack?.let {
+        BackHandler(onBack = it)
     }
+
+    // Combine shared reports and user's own reports.
+    val allReports = (reports + myReports).distinctBy { it.id }
+
+    // Generate report status notifications.
+    val reportNotifications = if (showReportNotifications) {
+        allReports.map { report ->
+            Notification(
+                id = "report_${report.id}",
+                type = "report_status",
+                title = "Report status updated",
+                body = "Report for ${report.facilityType} - ${report.floorLocation} is now ${ReportStatus.fromStored(report.status).label}",
+                relatedReportId = report.id,
+                read = true,
+                createdAt = report.updatedAt ?: report.createdAt
+            )
+        }
+    } else {
+        emptyList()
+    }
+
     val allNotifications = (notifications + reportNotifications)
         .sortedByDescending { it.createdAt?.seconds ?: 0L }
 
@@ -87,6 +93,13 @@ fun NotificationsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (applyStatusBarPadding) {
+                        Modifier.statusBarsPadding()
+                    } else {
+                        Modifier
+                    }
+                )
                 .widthIn(max = 600.dp)
                 .align(Alignment.TopCenter),
             contentPadding = PaddingValues(
@@ -116,8 +129,10 @@ fun NotificationsScreen(
                                 )
                             }
                         }
+
                         Spacer(modifier = Modifier.width(12.dp))
                     }
+
                     Text(
                         text = "Notifications",
                         style = MaterialTheme.typography.headlineSmall,
@@ -125,6 +140,7 @@ fun NotificationsScreen(
                     )
                 }
             }
+
             if (allNotifications.isEmpty()) {
                 item {
                     Text(
@@ -134,15 +150,25 @@ fun NotificationsScreen(
                     )
                 }
             }
+
             items(allNotifications, key = { it.id }) { n ->
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color.White
+                    ),
+                    elevation = CardDefaults.cardElevation(
+                        defaultElevation = 2.dp
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
                                 text = n.title,
                                 style = MaterialTheme.typography.titleSmall,
@@ -150,41 +176,77 @@ fun NotificationsScreen(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f)
                             )
+
                             if (!n.read) {
-                                Surface(shape = CircleShape, color = MiliPinkCard, modifier = Modifier.size(10.dp)) {}
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MiliPinkCard,
+                                    modifier = Modifier.size(10.dp)
+                                ) {}
                             }
                         }
+
                         Text(
                             text = n.body,
                             style = MaterialTheme.typography.bodySmall,
                             color = MiliInkMuted
                         )
-                        val relatedReport = reports.firstOrNull { it.id == n.relatedReportId }
+
+                        // Find the related report from both report lists.
+                        val relatedReport = allReports.firstOrNull {
+                            it.id == n.relatedReportId
+                        }
+
                         if (relatedReport != null) {
+
+                            // Display issue tags.
+                            if (relatedReport.issueTags.isNotEmpty()) {
+                                Text(
+                                    text = relatedReport.issueTags.joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = MiliDeepOcean
+                                )
+                            }
+
+                            // Display report description.
+                            if (relatedReport.description.isNotBlank()) {
+                                Text(
+                                    text = relatedReport.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MiliInkMuted
+                                )
+                            }
+
+                            // Display facility and status.
                             Text(
                                 text = "${relatedReport.facilityType} • ${relatedReport.floorLocation} • ${ReportStatus.fromStored(relatedReport.status).label}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MiliDeepOcean
                             )
                         }
+
                         if (!n.read) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                                                    color = MiliCreamYellow,
-                                    modifier = Modifier
-                                        .align(Alignment.End)
-                                        .clickable { onMarkRead(n.id) }
-                                ) {
+                                color = MiliCreamYellow,
+                                modifier = Modifier
+                                    .align(Alignment.End)
+                                    .clickable {
+                                        onMarkRead(n.id)
+                                    }
+                            ) {
                                 Text(
                                     text = "Mark read",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MiliDeepOcean,
-                                    modifier = Modifier
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                                        .align(Alignment.CenterHorizontally)
+                                    modifier = Modifier.padding(
+                                        horizontal = 10.dp,
+                                        vertical = 4.dp
+                                    )
                                 )
                             }
-                            // clickable via separate? keep simple
                         }
                     }
                 }

@@ -1,3 +1,4 @@
+
 package com.example.ui.profile
 
 import androidx.compose.foundation.background
@@ -104,6 +105,9 @@ fun ProfileScreen(
 
     val needsSiswaVerification = !UmCampusData.isValidUmEmail(siswaEmail)
 
+    val isAdmin = userProfile?.role == "technician" ||
+            siswaEmail.endsWith("@staff.um.edu.my", ignoreCase = true)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -123,7 +127,6 @@ fun ProfileScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header row matching profile_13cfa4cd.png
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -152,11 +155,13 @@ fun ProfileScreen(
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MiliRoseAccent
                             )
-                            Text(
-                                text = UmCampusData.rankTitleForPoints(points),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MiliDeepOcean
-                            )
+                            if (!isAdmin) {
+                                Text(
+                                    text = UmCampusData.rankTitleForPoints(points),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MiliDeepOcean
+                                )
+                            }
                         }
                     }
 
@@ -234,7 +239,6 @@ fun ProfileScreen(
                 }
             }
 
-            // Personal Details Card matching profile_13cfa4cd.png
             item {
                 Text(
                     text = "Personal Details",
@@ -254,15 +258,22 @@ fun ProfileScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ProfileDetailRow(label = "Name", value = fullName)
-                        ProfileDetailRow(label = "Siswa Mail", value = siswaEmail)
+                        ProfileDetailRow(
+                            label = if (isAdmin) "Staff Mail" else "Siswa Mail",
+                            value = siswaEmail
+                        )
                         ProfileDetailRow(label = "Faculty", value = faculty)
-                        ProfileDetailRow(label = "Matric Number", value = matric)
-                        ProfileDetailRow(label = "WaterQuest Points", value = "$points PTS")
+                        ProfileDetailRow(
+                            label = if (isAdmin) "Staff Number" else "Matric Number",
+                            value = matric
+                        )
+                        if (!isAdmin) {
+                            ProfileDetailRow(label = "WaterQuest Points", value = "$points PTS")
+                        }
                     }
                 }
             }
 
-            // History Tabs: My Reviews | My Reports
             item {
                 TabRow(
                     selectedTabIndex = selectedHistoryTab,
@@ -320,9 +331,7 @@ fun ProfileScreen(
             } else {
                 if (sharedReports.isEmpty()) {
                     item {
-                        EmptyHistoryCard(
-                            text = "No campus reports yet."
-                        )
+                        EmptyHistoryCard(text = "No campus reports yet.")
                     }
                 } else {
                     items(sharedReports, key = { it.id }) { rep ->
@@ -331,7 +340,6 @@ fun ProfileScreen(
                 }
             }
 
-            // Explicit Logout Button
             item {
                 OutlinedButton(
                     onClick = onLogout,
@@ -359,6 +367,7 @@ fun ProfileScreen(
 
     if (showEditDialog) {
         EditSiswaDialog(
+            isAdmin = isAdmin,
             initialName = fullName,
             initialEmail = if (UmCampusData.isValidUmEmail(siswaEmail)) siswaEmail else "",
             initialFaculty = faculty,
@@ -408,12 +417,16 @@ private fun EmptyHistoryCard(text: String) {
 private fun UserReviewCard(review: UserReviewHistory) {
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
     val dateStr = review.createdAt?.toDate()?.let { dateFormat.format(it) } ?: "Just now"
+
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -451,12 +464,16 @@ private fun UserReviewCard(review: UserReviewHistory) {
 private fun UserReportCard(report: TechnicianReport) {
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
     val dateStr = report.createdAt?.toDate()?.let { dateFormat.format(it) } ?: "Just now"
+
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -475,23 +492,42 @@ private fun UserReportCard(report: TechnicianReport) {
                     color = MiliTealGlow
                 ) {
                     Text(
-                        text = com.example.data.model.ReportStatus.fromStored(report.status).label.uppercase(),
+                        text = ReportStatus.fromStored(report.status).label.uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = MiliDeepOcean,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
+
             Text(
                 text = "${report.facilityType} • ${report.floorLocation}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MiliRoseAccent
             )
-            Text(
-                text = report.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MiliInkDark
-            )
+
+            // Display issue tags
+            if (report.issueTags.isNotEmpty()) {
+                Text(
+                    text = report.issueTags.joinToString(" • "),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = MiliDeepOcean
+                )
+            }
+
+            // Display additional description when available
+            if (report.description.isNotBlank() &&
+                report.description !in report.issueTags
+            ) {
+                Text(
+                    text = report.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MiliInkDark
+                )
+            }
+
             Text(
                 text = "Sent to ${report.recipientEmail} • $dateStr",
                 style = MaterialTheme.typography.labelSmall,
@@ -504,6 +540,7 @@ private fun UserReportCard(report: TechnicianReport) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditSiswaDialog(
+    isAdmin: Boolean,
     initialName: String,
     initialEmail: String,
     initialFaculty: String,
@@ -542,7 +579,7 @@ private fun EditSiswaDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "UM Siswa Details",
+                        text = if (isAdmin) "UM Staff Details" else "UM Siswa Details",
                         style = MaterialTheme.typography.titleLarge,
                         color = MiliInkDark
                     )
@@ -563,8 +600,18 @@ private fun EditSiswaDialog(
                         email = it
                         error = null
                     },
-                    label = { Text("Siswa Mail (@siswa.um.edu.my)") },
-                    placeholder = { Text("22001234@siswa.um.edu.my") },
+                    label = {
+                        Text(
+                            if (isAdmin) "Staff Mail (@staff.um.edu.my)"
+                            else "Siswa Mail (@siswa.um.edu.my)"
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            if (isAdmin) "StaffNumber@staff.um.edu.my"
+                            else "22001234@siswa.um.edu.my"
+                        )
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -573,7 +620,9 @@ private fun EditSiswaDialog(
                 OutlinedTextField(
                     value = matric,
                     onValueChange = { matric = it },
-                    label = { Text("Matric Number") },
+                    label = {
+                        Text(if (isAdmin) "Staff Number" else "Matric Number")
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -588,12 +637,15 @@ private fun EditSiswaDialog(
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("UM Faculty") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                        },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                     )
+
                     ExposedDropdownMenu(
                         expanded = expanded,
                         onDismissRequest = { expanded = false }
@@ -635,11 +687,15 @@ private fun EditSiswaDialog(
                                     name.trim().ifBlank { "UM Student" },
                                     email.trim().lowercase(),
                                     selectedFaculty.name,
-                                    matric.trim().ifBlank { UmCampusData.inferMatricFromEmail(email) }
+                                    matric.trim().ifBlank {
+                                        UmCampusData.inferMatricFromEmail(email)
+                                    }
                                 )
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = MiliTealPrimary)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MiliTealPrimary
+                        )
                     ) {
                         Text("Save")
                     }

@@ -273,7 +273,7 @@ fun LoginScreen(
                             }
                         },
                         label = { Text(if (selectedRole == "technician") "Mili Admin Mail" else "UM Siswa Mail") },
-                        placeholder = { Text(if (selectedRole == "technician") "name@staff.um.edu.my" else "24211204@siswa.um.edu.my") },
+                        placeholder = { Text(if (selectedRole == "technician") "StaffNumber@staff.um.edu.my" else "24211204@siswa.um.edu.my") },
                         leadingIcon = {
                             Icon(Icons.Default.Email, contentDescription = null, tint = MiliTealPrimary)
                         },
@@ -389,7 +389,16 @@ fun LoginScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .clickable { selectedRole = value }
+                                    .clickable {
+                                        // BARU: kosongkan isian saat ganti role supaya data tidak saling terbawa
+                                        if (selectedRole != value) {
+                                            selectedRole = value
+                                            fullName = ""
+                                            email = ""
+                                            password = ""
+                                            validationError = null
+                                        }
+                                    }
                             ) {
                                 Text(
                                     text = label,
