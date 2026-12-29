@@ -538,7 +538,7 @@ class MiliRepository(
                     recipientUserId = profile.userId,
                     type = "report_submitted",
                     title = "Report submitted",
-                    body = "Your report for ${facultyName} has been submitted.",
+                    body = "Report for ${facultyName} has been submitted.",
                     relatedReportId = reportId,
                     read = false,
                     createdAt = now
@@ -589,7 +589,7 @@ class MiliRepository(
                     "recipientRole" to "",
                     "type" to "report_submitted",
                     "title" to "Report submitted",
-                    "body" to "Your report for ${facultyName} has been submitted.",
+                    "body" to "Report for ${facultyName} has been submitted.",
                     "relatedReportId" to reportId,
                     "read" to false,
                     "createdAt" to FieldValue.serverTimestamp()

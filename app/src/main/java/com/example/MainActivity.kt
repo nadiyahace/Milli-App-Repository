@@ -558,6 +558,7 @@ private fun AuthenticatedMiliShell(
                             NotificationsScreen(
                                 notifications = notifications,
                                 reports = sharedReports,
+                                myReports = userReports,
                                 onMarkRead = { id -> viewModel.markNotificationRead(id) },
                                 onBack = { navController.popBackStack() }
                             )
@@ -651,14 +652,19 @@ private fun TechnicianMiliShell(
                     notifications = notifications,
                     reports = sharedReports,
                     onMarkRead = { id -> viewModel.markNotificationRead(id) },
-                    onBack = { selectedTab = TechnicianTab.REPORTS }
+                    onBack = { selectedTab = TechnicianTab.REPORTS },
+                    showReportNotifications = false,
+                    applyStatusBarPadding = false
                 )
                 TechnicianTab.PROFILE -> ProfileScreen(
                     userProfile = (userProfileState as? UiState.Success)?.data,
                     reviews = emptyList(),
                     reports = emptyList(),
                     sharedReports = sharedReports,
-                    onUpdateIdentity = { _, _, _, _ -> },
+                    // BARU: edit profil admin sekarang benar-benar tersimpan
+                    onUpdateIdentity = { name, email, faculty, matric ->
+                        viewModel.updateStudentIdentity(name, email, faculty, matric)
+                    },
                     onLogout = onSignOut
                 )
             }
