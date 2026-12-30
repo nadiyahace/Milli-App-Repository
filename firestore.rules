@@ -20,7 +20,9 @@ service cloud.firestore {
     }
 
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.matches('.*@(siswa[.]um|staff[.]um|um)[.]edu[.]my');
     }
 
     function isOwner(userId) {
@@ -103,7 +105,9 @@ service cloud.firestore {
                        incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp &&
                        incoming().updatedAt <= request.time &&
-                       isValidUserProfile(incoming());
+                       isValidUserProfile(incoming()) &&
+                       (incoming().get('role', 'student') != 'technician' ||
+                        !request.auth.token.email.matches('.*@siswa[.]um[.]edu[.]my'));
 
       allow update: if (
                        isOwner(userId) &&
