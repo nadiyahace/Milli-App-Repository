@@ -1,5 +1,5 @@
 # Mili — Smart Campus Water & Sanitation
-Link: https://case-of-the-day.vercel.app/
+
 **Group Lotus | WIA2007 Mobile Application Development | Universiti Malaya**
 
 Mili is an Android application designed to help the Universiti Malaya community locate campus water and restroom facilities, report maintenance issues, and support better campus water and sanitation management.
