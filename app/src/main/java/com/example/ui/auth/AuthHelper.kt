@@ -8,6 +8,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.example.data.UmCampusData
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -22,6 +23,21 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 private const val TAG = "Auth"
+private const val STUDENT_DOMAIN = "siswa.um.edu.my"
+
+/** Students must use siswamail. Mili Admin must use a UM staff mail. */
+fun isAllowedGoogleEmail(email: String?, role: String): Boolean {
+    val clean = email?.trim()?.lowercase() ?: return false
+    return if (role == "technician") {
+        UmCampusData.isValidUmEmail(clean) && UmCampusData.isStaffEmail(clean)
+    } else {
+        clean.endsWith("@$STUDENT_DOMAIN")
+    }
+}
+
+/** True if a signed-in Firebase session belongs to an allowed UM account. */
+fun isAllowedSession(email: String?): Boolean =
+    isAllowedGoogleEmail(email, "student") || isAllowedGoogleEmail(email, "technician")
 
 private fun getDefaultWebClientId(context: Context): String? {
     val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
@@ -43,9 +59,12 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
-        onAuthSuccess()
-        return
+    Firebase.auth.currentUser?.let { user ->
+        if (isAllowedSession(user.email)) {
+            onAuthSuccess()
+            return
+        }
+        Firebase.auth.signOut()
     }
     val clientId = getDefaultWebClientId(context) ?: run {
         onUnauthenticated()
@@ -64,8 +83,13 @@ fun attemptAutoSignIn(
         try {
             val cred = credentialManager.getCredential(context, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                val google = GoogleIdTokenCredential.createFrom(cred.data)
+                if (!isAllowedSession(google.id)) {
+                    credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                    onUnauthenticated()
+                    return@launch
+                }
+                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(google.idToken, null)).await()
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -82,6 +106,7 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
+    role: String = "student",
     onAuthCancelled: () -> Unit = {}
 ) {
     val clientId = getDefaultWebClientId(context) ?: run {
@@ -89,7 +114,9 @@ fun onGoogleSignInClicked(
         return
     }
 
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId)
+        .apply { if (role == "student") setHostedDomainFilter(STUDENT_DOMAIN) }
+        .build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
@@ -100,8 +127,17 @@ fun onGoogleSignInClicked(
                 ?: throw IllegalStateException("Google Sign-In requires an Activity context.")
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                val google = GoogleIdTokenCredential.createFrom(cred.data)
+                // Check BEFORE Firebase sign-in, so other accounts are never created.
+                if (!isAllowedGoogleEmail(google.id, role)) {
+                    credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                    onAuthError(
+                        if (role == "technician") "Please use your UM staff mail (@staff.um.edu.my)."
+                        else "Please use your siswamail (@$STUDENT_DOMAIN)."
+                    )
+                    return@launch
+                }
+                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(google.idToken, null)).await()
                 onAuthSuccess()
             } else {
                 onAuthError("Unexpected credential type returned.")

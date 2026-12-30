@@ -66,6 +66,7 @@ import com.example.data.model.TechnicianReport
 import com.example.ui.activities.ActivitiesScreen
 import com.example.ui.auth.LoginScreen
 import com.example.ui.auth.attemptAutoSignIn
+import com.example.ui.auth.isAllowedSession
 import com.example.ui.auth.signOut
 import com.example.ui.components.MainTab
 import com.example.ui.components.MiliWavyBottomBar
@@ -173,7 +174,7 @@ private fun MiliRootApp() {
         return
     }
 
-    val signedInUser = currentUser
+    val signedInUser = currentUser?.takeIf { isAllowedSession(it.email) }
     val activeDemo = demoStudent
 
     if (signedInUser == null && activeDemo == null) {
@@ -273,11 +274,8 @@ private fun AuthenticatedMiliShell(
                 allowRoleRepair = true
             )
         } else if (firebaseUser != null) {
-            val chosenEmail = if (UmCampusData.isValidUmEmail(pendingSiswaEmail)) {
-                pendingSiswaEmail.trim().lowercase()
-            } else {
-                firebaseUser.email?.trim().orEmpty()
-            }
+            // Always trust the verified Google email, never text typed in the form.
+            val chosenEmail = firebaseUser.email?.trim()?.lowercase().orEmpty()
             val chosenName = pendingFullName.trim()
                 .ifBlank { firebaseUser.displayName?.trim().orEmpty() }
                 .ifBlank { "UM Student" }

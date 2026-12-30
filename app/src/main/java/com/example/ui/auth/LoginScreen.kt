@@ -119,7 +119,6 @@ fun LoginScreen(
     var facultyExpanded by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
-    var showGooglePicker by remember { mutableStateOf(false) }
     var isDeviceGoogleLoading by remember { mutableStateOf(false) }
 
     val startDeviceGoogleSignIn = {
@@ -131,15 +130,14 @@ fun LoginScreen(
             credentialManager = credentialManager,
             onAuthSuccess = {
                 isDeviceGoogleLoading = false
-                showGooglePicker = false
                 onAuthSuccess()
             },
             onAuthError = { msg ->
                 isDeviceGoogleLoading = false
-                showGooglePicker = false
                 validationError = msg
             },
             scope = scope,
+            role = selectedRole,
             onAuthCancelled = {
                 isDeviceGoogleLoading = false
             }
@@ -479,12 +477,9 @@ fun LoginScreen(
                         HorizontalDivider(modifier = Modifier.weight(1f), color = MiliInkMuted.copy(alpha = 0.2f))
                     }
 
-                    // Opens clean Google-style UM Siswa Mail account picker dialog
+                    // Real Google sign-in / sign-up, restricted to UM mail
                     OutlinedButton(
-                        onClick = {
-                            validationError = null
-                            showGooglePicker = true
-                        },
+                        onClick = { startDeviceGoogleSignIn() },
                         enabled = !isDeviceGoogleLoading,
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -513,211 +508,6 @@ fun LoginScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-        }
-    }
-
-    if (showGooglePicker) {
-        val pickerAccounts = if (selectedRole == "technician") UmCampusData.sampleTechnicianAccounts else UmCampusData.sampleGoogleAccounts
-        GoogleSiswaAccountPickerDialog(
-            accounts = pickerAccounts,
-            isLoadingDeviceAuth = isDeviceGoogleLoading,
-            onSelectSampleAccount = { account ->
-                val emailOk = if (selectedRole == "student") {
-                    account.siswaEmail.trim().lowercase().endsWith("@siswa.um.edu.my")
-                } else {
-                    UmCampusData.isStaffEmail(account.siswaEmail)
-                }
-                if (!emailOk) {
-                    validationError = if (selectedRole == "student") {
-                        "Student login requires a Siswa Mail ending in @siswa.um.edu.my."
-                    } else {
-                        "Mili Admin login requires a staff email ending in @staff.um.edu.my."
-                    }
-                    showGooglePicker = false
-                } else {
-                    showGooglePicker = false
-                    onPendingStudentInfoChanged(account.siswaEmail, account.fullName, account.facultyName, account.role)
-                    // Sign in via Firebase Auth (anonymous) so Firestore rules (request.auth) apply.
-                    // Sign out first so each demo login gets a fresh Firebase identity.
-                    scope.launch {
-                        try {
-                            Firebase.auth.signOut()
-                            Firebase.auth.signInAnonymously().await()
-                            onAuthSuccess()
-                        } catch (e: Exception) {
-                            validationError = e.localizedMessage ?: "Demo sign-in failed."
-                        }
-                    }
-                }
-            },
-            onUseDeviceGoogleAccount = {
-                startDeviceGoogleSignIn()
-            },
-            onDismiss = {
-                if (!isDeviceGoogleLoading) showGooglePicker = false
-            }
-        )
-    }
-}
-
-@Composable
-private fun GoogleSiswaAccountPickerDialog(
-    accounts: List<DemoStudentAccount>,
-    isLoadingDeviceAuth: Boolean,
-    onSelectSampleAccount: (DemoStudentAccount) -> Unit,
-    onUseDeviceGoogleAccount: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = Color.White,
-            shadowElevation = 12.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFFF1F6FB),
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "G",
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF4285F4)
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = "Choose a Siswa Mail",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MiliInkDark
-                            )
-                            Text(
-                                text = "to continue to Mili",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MiliInkMuted
-                            )
-                        }
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close account picker")
-                    }
-                }
-
-                HorizontalDivider(color = MiliInkMuted.copy(alpha = 0.16f))
-
-                accounts.forEachIndexed { idx, account ->
-                    val initials = account.fullName.split(" ")
-                        .filter { it.isNotBlank() }
-                        .take(2)
-                        .joinToString("") { it.first().uppercase() }
-                    val avatarColor = when (idx) {
-                        0 -> MiliTealPrimary
-                        1 -> MiliPinkCard
-                        else -> MiliDeepOcean
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MiliTealGlow.copy(alpha = 0.25f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable(enabled = !isLoadingDeviceAuth) {
-                                onSelectSampleAccount(account)
-                            }
-                            .testTag("google_picker_account_${account.id}")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = avatarColor,
-                                modifier = Modifier.size(42.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = initials,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = account.fullName,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MiliInkDark,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = account.siswaEmail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MiliDeepOcean,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = account.facultyName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MiliInkMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = MiliInkMuted.copy(alpha = 0.16f))
-
-                TextButton(
-                    onClick = onUseDeviceGoogleAccount,
-                    enabled = !isLoadingDeviceAuth,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (isLoadingDeviceAuth) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = MiliTealPrimary,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Opening Google Sign-In...")
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = null,
-                            tint = MiliDeepOcean,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Use another Google account on device",
-                            color = MiliDeepOcean
-                        )
-                    }
-                }
-            }
         }
     }
 }
