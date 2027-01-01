@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "ai-studio-android-mili-fb164bfd-bfe3-4aee-b929-d5f01002f599",
+      "database": "(default)",
       "rules": "firestore.rules"
     }
   ],

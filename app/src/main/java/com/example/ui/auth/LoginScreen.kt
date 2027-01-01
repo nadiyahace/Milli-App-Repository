@@ -2,86 +2,36 @@ package com.example.ui.auth
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.UmCampusData
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import com.example.data.model.DemoStudentAccount
 import com.example.ui.theme.MiliBlushBg
 import com.example.ui.theme.MiliDeepOcean
@@ -102,9 +52,7 @@ fun LoginScreen(
     onLocalStudentSignIn: (DemoStudentAccount) -> Unit,
     onAuthSuccess: () -> Unit
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var email by remember { mutableStateOf(pendingSiswaEmail) }
     var password by remember { mutableStateOf("") }
@@ -119,29 +67,12 @@ fun LoginScreen(
     var facultyExpanded by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
-    var isDeviceGoogleLoading by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(false) }
 
-    val startDeviceGoogleSignIn = {
-        isDeviceGoogleLoading = true
-        validationError = null
-        onPendingStudentInfoChanged(email.trim(), fullName.trim(), selectedFaculty.name, selectedRole)
-        onGoogleSignInClicked(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = {
-                isDeviceGoogleLoading = false
-                onAuthSuccess()
-            },
-            onAuthError = { msg ->
-                isDeviceGoogleLoading = false
-                validationError = msg
-            },
-            scope = scope,
-            role = selectedRole,
-            onAuthCancelled = {
-                isDeviceGoogleLoading = false
-            }
-        )
+    val saveInfo = {
+        val cleanEmail = email.trim().lowercase()
+        val name = fullName.trim().ifBlank { cleanEmail.substringBefore("@") }
+        onPendingStudentInfoChanged(cleanEmail, name, selectedFaculty.name, selectedRole)
     }
 
     Box(
@@ -149,12 +80,7 @@ fun LoginScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        MiliDeepOcean,
-                        MiliTealPrimary,
-                        MiliTealGlow,
-                        MiliBlushBg
-                    )
+                    colors = listOf(MiliDeepOcean, MiliTealPrimary, MiliTealGlow, MiliBlushBg)
                 )
             )
             .systemBarsPadding()
@@ -181,9 +107,7 @@ fun LoginScreen(
                     painter = painterResource(id = R.drawable.mili_lotus),
                     contentDescription = "Mili Lotus Emblem",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .padding(14.dp)
-                        .fillMaxSize()
+                    modifier = Modifier.padding(14.dp).fillMaxSize()
                 )
             }
 
@@ -238,7 +162,7 @@ fun LoginScreen(
                                 color = MiliInkDark
                             )
                             Text(
-                                text = if (selectedRole == "technician") "Use @staff.um.edu.my" else "Use @siswa.um.edu.my",
+                                text = if (selectedRole == "technician") "Use @staff.um.edu.my or @gmail.com" else "Use @siswa.um.edu.my",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MiliInkMuted
                             )
@@ -256,49 +180,41 @@ fun LoginScreen(
                             focusedBorderColor = MiliTealPrimary,
                             unfocusedBorderColor = MiliInkMuted.copy(alpha = 0.35f)
                         ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("login_name_input")
+                        modifier = Modifier.fillMaxWidth().testTag("login_name_input")
                     )
 
                     OutlinedTextField(
                         value = email,
                         onValueChange = {
                             email = it
-                            if (validationError != null) validationError = null
+                            validationError = null
                             if (UmCampusData.isValidUmEmail(it)) {
                                 selectedFaculty = UmCampusData.inferFacultyFromEmail(it)
                             }
                         },
                         label = { Text(if (selectedRole == "technician") "Mili Admin Mail" else "UM Siswa Mail") },
-                        placeholder = { Text(if (selectedRole == "technician") "StaffNumber@staff.um.edu.my" else "24211204@siswa.um.edu.my") },
+                        placeholder = { Text(if (selectedRole == "technician") "carssav0404@gmail.com" else "24211204@siswa.um.edu.my") },
                         leadingIcon = {
                             Icon(Icons.Default.Email, contentDescription = null, tint = MiliTealPrimary)
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         singleLine = true,
-                        isError = email.isNotBlank() && !UmCampusData.isValidUmEmail(email),
-                        supportingText = if (email.isNotBlank() && !UmCampusData.isValidUmEmail(email)) {
-                            { Text(if (selectedRole == "technician") "Only @staff.um.edu.my emails are allowed" else "Only @siswa.um.edu.my emails are allowed") }
-                        } else null,
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MiliTealPrimary,
                             unfocusedBorderColor = MiliInkMuted.copy(alpha = 0.35f)
                         ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("login_email_input")
+                        modifier = Modifier.fillMaxWidth().testTag("login_email_input")
                     )
 
                     OutlinedTextField(
                         value = password,
                         onValueChange = {
                             password = it
-                            if (validationError != null) validationError = null
+                            validationError = null
                         },
-                        label = { Text(if (selectedRole == "technician") "Password" else "Siswa Password") },
-                        placeholder = { Text("Enter any password") },
+                        label = { Text("Password") },
+                        placeholder = { Text("At least 8 characters") },
                         leadingIcon = {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = MiliTealPrimary)
                         },
@@ -311,15 +227,14 @@ fun LoginScreen(
                             }
                         },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = MiliTealPrimary,
                             unfocusedBorderColor = MiliInkMuted.copy(alpha = 0.35f)
                         ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("login_password_input")
+                        modifier = Modifier.fillMaxWidth().testTag("login_password_input")
                     )
 
                     ExposedDropdownMenuBox(
@@ -374,7 +289,6 @@ fun LoginScreen(
                         }
                     }
 
-                    // Role selector (student / technician)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -388,7 +302,6 @@ fun LoginScreen(
                                     .weight(1f)
                                     .clip(RoundedCornerShape(16.dp))
                                     .clickable {
-                                        // BARU: kosongkan isian saat ganti role supaya data tidak saling terbawa
                                         if (selectedRole != value) {
                                             selectedRole = value
                                             fullName = ""
@@ -408,46 +321,25 @@ fun LoginScreen(
                         }
                     }
 
-                    // Siswa Mail form sign-in (accepts any non-empty password for demo testing)
                     Button(
                         onClick = {
-                            val cleanEmail = email.trim().lowercase()
-                            when {
-                                !UmCampusData.isValidUmEmail(cleanEmail) -> {
-                                    validationError = "Please enter a valid UM Mail ending in @siswa.um.edu.my or @staff.um.edu.my."
-                                }
-                                selectedRole == "student" && !cleanEmail.endsWith("@siswa.um.edu.my") -> {
-                                    validationError = "Student login requires a Siswa Mail ending in @siswa.um.edu.my."
-                                }
-                                selectedRole == "technician" && !UmCampusData.isStaffEmail(cleanEmail) -> {
-                                    validationError = "Mili Admin login requires a staff email ending in @staff.um.edu.my."
-                                }
-                                password.isBlank() -> {
-                                    validationError = "Please enter your password to sign in."
-                                }
-                                else -> {
-                                    validationError = null
-                                    val matric = UmCampusData.inferMatricFromEmail(cleanEmail)
-                                    val resolvedName = fullName.trim().ifBlank {
-                                        cleanEmail.substringBefore("@")
-                                            .replaceFirstChar { it.uppercase() }
-                                            .let { if (it.all(Char::isDigit)) "UM Student ($it)" else it }
-                                    }
-                                    onPendingStudentInfoChanged(cleanEmail, resolvedName, selectedFaculty.name, selectedRole)
-                                    onLocalStudentSignIn(
-                                        DemoStudentAccount(
-                                            id = "siswa_$matric",
-                                            fullName = resolvedName,
-                                            siswaEmail = cleanEmail,
-                                            facultyName = selectedFaculty.name,
-                                            matricNumber = matric,
-                                            role = selectedRole
-                                        )
-                                    )
-                                }
-                            }
+                            validationError = null
+                            isLoading = true
+                            saveInfo()
+                            signInWithEmail(
+                                email, password, selectedRole,
+                                onAuthSuccess = {
+                                    isLoading = false
+                                    onAuthSuccess()
+                                },
+                                onAuthError = {
+                                    isLoading = false
+                                    validationError = it
+                                },
+                                scope = scope
+                            )
                         },
-                        enabled = !isDeviceGoogleLoading,
+                        enabled = !isLoading,
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MiliPinkCard,
@@ -464,45 +356,25 @@ fun LoginScreen(
                         )
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                    OutlinedButton(
+                        onClick = {
+                            validationError = null
+                            saveInfo()
+                            registerWithEmail(email, password, selectedRole, { validationError = it }, scope)
+                        },
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MiliDeepOcean),
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
                     ) {
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = MiliInkMuted.copy(alpha = 0.2f))
-                        Text(
-                            text = "  OR  ",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MiliInkMuted
-                        )
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = MiliInkMuted.copy(alpha = 0.2f))
+                        Text("Sign Up / New Account", style = MaterialTheme.typography.titleMedium)
                     }
 
-                    // Real Google sign-in / sign-up, restricted to UM mail
-                    OutlinedButton(
-                        onClick = { startDeviceGoogleSignIn() },
-                        enabled = !isDeviceGoogleLoading,
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = MiliTealGlow.copy(alpha = 0.45f),
-                            contentColor = MiliDeepOcean
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .border(1.5.dp, MiliTealPrimary, RoundedCornerShape(18.dp))
-                            .testTag("login_google_button")
+                    TextButton(
+                        onClick = { resetPassword(email, { validationError = it }, scope) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = null,
-                            tint = MiliDeepOcean,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (selectedRole == "technician") "Continue with Google (Mili Admin Mail)" else "Continue with Google (Siswa Mail)",
-                            style = MaterialTheme.typography.titleMedium
-                        )
+                        Text("Forgot password?", color = MiliDeepOcean)
                     }
                 }
             }

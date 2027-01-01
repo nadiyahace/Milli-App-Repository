@@ -145,19 +145,23 @@ class MiliRepository(
     fun observeNotifications(userId: String, includeTechnician: Boolean = false): Flow<List<com.example.data.model.Notification>> {
         if (!useFirestore()) {
             return localNotificationsFlow.map { all ->
-                all.filter { n ->
-                    n.recipientUserId == userId ||
-                            (includeTechnician && n.recipientRole == "technician")
-                }
+                dedupStudentStatusNotifications(
+                    all.filter { n ->
+                        n.recipientUserId == userId ||
+                                (includeTechnician && n.recipientRole == "technician")
+                    }
+                ).sortedByDescending { it.createdAt?.seconds ?: 0L }
             }
         }
         val ownFlow = db.collection("notifications")
             .whereEqualTo("recipientUserId", userId)
             .snapshots()
             .map { snapshot ->
-                snapshot.toObjects(
-                    com.example.data.model.Notification::class.java,
-                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                dedupStudentStatusNotifications(
+                    snapshot.toObjects(
+                        com.example.data.model.Notification::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
                 ).sortedByDescending { it.createdAt?.seconds ?: 0L }
             }
         if (!includeTechnician) {
@@ -329,9 +333,10 @@ class MiliRepository(
         facultyName: String,
         matricNumber: String
     ): Result<Unit> {
-        if (!UmCampusData.isValidUmEmail(siswaEmail)) {
+        val emailToCheck = siswaEmail.trim().lowercase()
+        if (!UmCampusData.isValidUmEmail(emailToCheck) && !emailToCheck.endsWith("@gmail.com")) {
             return Result.failure(
-                IllegalArgumentException("Please use a valid UM Siswa Mail (@siswa.um.edu.my or @um.edu.my).")
+                IllegalArgumentException("Please use a valid UM Siswa Mail (@siswa.um.edu.my or @um.edu.my) or a Gmail account.")
             )
         }
         val cleanName = fullName.trim().ifBlank { "UM Student" }.take(100)
@@ -648,18 +653,19 @@ class MiliRepository(
                 }
             }
             if (newStatus == ReportStatus.done.stored || newStatus == ReportStatus.under_review.stored || newStatus == ReportStatus.under_maintenance.stored) {
-                localNotificationsFlow.value = listOf(
-                    com.example.data.model.Notification(
-                        id = "notif_status_${reportId}_${System.currentTimeMillis()}",
-                        recipientUserId = ownerUserId,
-                        type = "status_changed",
-                        title = "Report status updated",
-                        body = "Your report is now ${ReportStatus.fromStored(newStatus).label}.",
-                        relatedReportId = reportId,
-                        read = false,
-                        createdAt = now
-                    )
-                ) + localNotificationsFlow.value
+                val fixedNotifId = "notif_status_${reportId}_${ownerUserId.ifBlank { "student" }}"
+                val updatedNotif = com.example.data.model.Notification(
+                    id = fixedNotifId,
+                    recipientUserId = ownerUserId,
+                    type = "status_changed",
+                    title = "Report status updated",
+                    body = "Your report is now ${ReportStatus.fromStored(newStatus).label}.",
+                    relatedReportId = reportId,
+                    read = false,
+                    createdAt = now
+                )
+                localNotificationsFlow.value = listOf(updatedNotif) +
+                    localNotificationsFlow.value.filterNot { it.id == fixedNotifId }
             }
             return Result.success(Unit)
         }
@@ -694,18 +700,32 @@ class MiliRepository(
                 incrementFacultyScore(facultyId = facultyId, pointsDelta = 40L, reviewDelta = 0L, reportDelta = 1L)
             }
 
-            db.collection("notifications").add(
-                mapOf(
-                    "recipientUserId" to ownerUid,
-                    "recipientRole" to "",
-                    "type" to "status_changed",
-                    "title" to "Report status updated",
-                    "body" to "Your report is now ${ReportStatus.fromStored(newStatus).label}.",
-                    "relatedReportId" to reportId,
-                    "read" to false,
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val fixedNotifId = "notif_status_${reportId}_${ownerUid.ifBlank { "student" }}"
+            val notifRef = db.collection("notifications").document(fixedNotifId)
+            val notifSnap = notifRef.get().await()
+            val statusLabel = ReportStatus.fromStored(newStatus).label
+            if (notifSnap.exists()) {
+                notifRef.update(
+                    mapOf(
+                        "body" to "Your report is now $statusLabel.",
+                        "read" to false,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                notifRef.set(
+                    mapOf(
+                        "recipientUserId" to ownerUid,
+                        "recipientRole" to "",
+                        "type" to "status_changed",
+                        "title" to "Report status updated",
+                        "body" to "Your report is now $statusLabel.",
+                        "relatedReportId" to reportId,
+                        "read" to false,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
 
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -830,6 +850,28 @@ class MiliRepository(
         }.sortedByDescending { it.totalPoints }
     }
 
+    private fun dedupStudentStatusNotifications(
+        notifications: List<com.example.data.model.Notification>
+    ): List<com.example.data.model.Notification> {
+        val latestByReport = LinkedHashMap<String, com.example.data.model.Notification>()
+        val result = mutableListOf<com.example.data.model.Notification>()
+        for (n in notifications) {
+            if (n.type == "status_changed" && n.relatedReportId.isNotBlank()) {
+                val reportKey = n.relatedReportId
+                val existingLatest = latestByReport[reportKey]
+                if (existingLatest == null ||
+                    (n.createdAt?.seconds ?: 0L) >= (existingLatest.createdAt?.seconds ?: 0L)
+                ) {
+                    latestByReport[reportKey] = n
+                }
+            } else {
+                result.add(n)
+            }
+        }
+        result.addAll(latestByReport.values)
+        return result
+    }
+
     suspend fun markNotificationRead(notificationId: String): Result<Unit> {
         if (!useFirestore()) {
             localNotificationsFlow.value = localNotificationsFlow.value.map { if (it.id == notificationId) it.copy(read = true) else it }
@@ -841,6 +883,7 @@ class MiliRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "notifications/$notificationId")
             Result.failure(e)
         }
     }

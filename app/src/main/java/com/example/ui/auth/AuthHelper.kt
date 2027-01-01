@@ -29,7 +29,7 @@ private const val STUDENT_DOMAIN = "siswa.um.edu.my"
 fun isAllowedGoogleEmail(email: String?, role: String): Boolean {
     val clean = email?.trim()?.lowercase() ?: return false
     return if (role == "technician") {
-        UmCampusData.isValidUmEmail(clean) && UmCampusData.isStaffEmail(clean)
+        UmCampusData.isAdminEmail(clean)
     } else {
         clean.endsWith("@$STUDENT_DOMAIN")
     }
@@ -132,7 +132,7 @@ fun onGoogleSignInClicked(
                 if (!isAllowedGoogleEmail(google.id, role)) {
                     credentialManager.clearCredentialState(ClearCredentialStateRequest())
                     onAuthError(
-                        if (role == "technician") "Please use your UM staff mail (@staff.um.edu.my)."
+                        if (role == "technician") "Please use a UM staff mail (@staff.um.edu.my) or a Gmail account (@gmail.com)."
                         else "Please use your siswamail (@$STUDENT_DOMAIN)."
                     )
                     return@launch

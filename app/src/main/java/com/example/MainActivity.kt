@@ -174,7 +174,7 @@ private fun MiliRootApp() {
         return
     }
 
-    val signedInUser = currentUser?.takeIf { isAllowedSession(it.email) }
+    val signedInUser = currentUser?.takeIf { it.isEmailVerified && isAllowedSession(it.email) }
     val activeDemo = demoStudent
 
     if (signedInUser == null && activeDemo == null) {
@@ -283,7 +283,7 @@ private fun AuthenticatedMiliShell(
                 UmCampusData.faculties.any { it.name == facName }
             } ?: UmCampusData.inferFacultyFromEmail(chosenEmail).name
             val matric = UmCampusData.inferMatricFromEmail(chosenEmail)
-            val chosenRole = if (pendingRole == "technician" && UmCampusData.isStaffEmail(chosenEmail)) {
+            val chosenRole = if (pendingRole == "technician" && UmCampusData.isAdminEmail(chosenEmail)) {
                 "technician"
             } else {
                 "student"
@@ -291,7 +291,7 @@ private fun AuthenticatedMiliShell(
             val isDemoAccount = (UmCampusData.sampleGoogleAccounts + UmCampusData.sampleTechnicianAccounts)
                 .any { it.siswaEmail.equals(chosenEmail, ignoreCase = true) }
             val allowRoleRepair = isDemoAccount ||
-                    (chosenRole == "technician" && UmCampusData.isStaffEmail(chosenEmail))
+                    (chosenRole == "technician" && UmCampusData.isAdminEmail(chosenEmail))
 
             viewModel.initializeStudentProfile(
                 fullName = chosenName,

@@ -22,7 +22,8 @@ service cloud.firestore {
     function isSignedIn() {
       return request.auth != null &&
         request.auth.token.email_verified == true &&
-        request.auth.token.email.matches('.*@(siswa[.]um|staff[.]um|um)[.]edu[.]my');
+        (request.auth.token.email.matches('.*@(siswa[.]um|staff[.]um|um)[.]edu[.]my') ||
+         request.auth.token.email.matches('.*@gmail[.]com'));
     }
 
     function isOwner(userId) {
@@ -93,7 +94,7 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
+      allow get: if (isOwner(userId) || isTechnician()) && isValidId(userId);
       allow list: if isOwner(userId);
 
       allow create: if isOwner(userId) &&
@@ -107,7 +108,8 @@ service cloud.firestore {
                        incoming().updatedAt <= request.time &&
                        isValidUserProfile(incoming()) &&
                        (incoming().get('role', 'student') != 'technician' ||
-                        !request.auth.token.email.matches('.*@siswa[.]um[.]edu[.]my'));
+                        request.auth.token.email.matches('.*@staff[.]um[.]edu[.]my') ||
+                        request.auth.token.email.matches('.*@gmail[.]com'));
 
       allow update: if (
                        isOwner(userId) &&
@@ -117,6 +119,8 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp &&
                        incoming().updatedAt <= request.time &&
+                       incoming().points >= existing().points - 400 &&
+                       incoming().points <= existing().points + 50 &&
                        (
                          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'siswaEmail', 'faculty', 'matricNumber', 'updatedAt']) ||
                          incoming().diff(existing()).affectedKeys().hasOnly(['points', 'completedMissionIds', 'updatedAt']) ||
@@ -173,16 +177,6 @@ service cloud.firestore {
                          isValidTechnicianReport(incoming());
 
         allow update: if (
-                         isOwner(userId) &&
-                         isValidId(reportId) &&
-                         isValidTechnicianReport(incoming()) &&
-                         existing().status != 'done' &&
-                         incoming().userId == existing().userId &&
-                         incoming().createdAt == existing().createdAt &&
-                         incoming().updatedAt is timestamp &&
-                         incoming().updatedAt <= request.time &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-                       ) || (
                          isTechnician() &&
                          isValidId(reportId) &&
                          isValidTechnicianReport(incoming()) &&
@@ -227,7 +221,11 @@ service cloud.firestore {
 
     match /notifications/{notificationId} {
       allow get: if isSignedIn() && isValidId(notificationId) &&
-                    (resource.data.recipientUserId == request.auth.uid || (resource.data.recipientRole == 'technician' && isTechnician()));
+                    (resource == null ||
+                     resource.data.recipientUserId == request.auth.uid ||
+                     (isTechnician() &&
+                      (resource.data.get('recipientRole', '') == 'technician' ||
+                       resource.data.get('type', '') == 'status_changed')));
       allow list: if isSignedIn();
 
       allow create: if isSignedIn() &&
@@ -253,8 +251,23 @@ service cloud.firestore {
                        );
 
       allow update: if isSignedIn() && isValidId(notificationId) &&
-                       (resource.data.recipientUserId == request.auth.uid || (resource.data.recipientRole == 'technician' && isTechnician())) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+                       (
+                         (
+                           (resource.data.recipientUserId == request.auth.uid || (resource.data.recipientRole == 'technician' && isTechnician())) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+                         ) ||
+                         (
+                           isTechnician() &&
+                           existing().type == 'status_changed' &&
+                           existing().recipientUserId != '' &&
+                           exists(/databases/$(database)/documents/reports/$(existing().relatedReportId)) &&
+                           get(/databases/$(database)/documents/reports/$(existing().relatedReportId)).data.userId == existing().recipientUserId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['body', 'read', 'createdAt']) &&
+                           (!incoming().diff(existing()).affectedKeys().hasAny(['body']) || incoming().body is string) &&
+                           (!incoming().diff(existing()).affectedKeys().hasAny(['read']) || incoming().read is bool) &&
+                           (!incoming().diff(existing()).affectedKeys().hasAny(['createdAt']) || (incoming().createdAt is timestamp && incoming().createdAt <= request.time))
+                         )
+                       );
 
       allow delete: if false;
     }

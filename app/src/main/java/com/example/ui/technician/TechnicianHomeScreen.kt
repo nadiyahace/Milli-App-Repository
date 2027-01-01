@@ -99,20 +99,25 @@ fun TechnicianHomeScreen(
                     )
                     IconButton(onClick = onOpenNotifications) {
                         Box {
-                            Icon(Icons.Filled.Notifications, contentDescription = "Notifications", tint = MiliDeepOcean)
+                            Icon(
+                                imageVector = Icons.Filled.Notifications,
+                                contentDescription = "Notifications",
+                                tint = MiliDeepOcean,
+                                modifier = Modifier.size(28.dp)
+                            )
                             if (unreadCount > 0) {
                                 Surface(
                                     shape = CircleShape,
                                     color = MiliPinkCard,
                                     modifier = Modifier
-                                        .size(16.dp)
+                                        .size(14.dp)
                                         .align(Alignment.TopEnd)
                                 ) {
                                     Text(
                                         text = unreadCount.toString(),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
-                                        modifier = Modifier.padding(2.dp)
+                                        modifier = Modifier.padding(1.dp)
                                     )
                                 }
                             }

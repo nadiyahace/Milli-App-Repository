@@ -108,11 +108,13 @@ fun ProfileScreen(
     val isAdmin = userProfile?.role == "technician" ||
             siswaEmail.endsWith("@staff.um.edu.my", ignoreCase = true)
 
+    val currentTab = if (selectedHistoryTab > 1) 0 else selectedHistoryTab
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MiliBlushBg)
-            .statusBarsPadding()
+            .then(if (isAdmin) Modifier else Modifier.statusBarsPadding())
     ) {
         LazyColumn(
             modifier = Modifier
@@ -202,7 +204,7 @@ fun ProfileScreen(
                 }
             }
 
-            if (needsSiswaVerification) {
+            if (needsSiswaVerification && !isAdmin) {
                 item {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -263,10 +265,12 @@ fun ProfileScreen(
                             value = siswaEmail
                         )
                         ProfileDetailRow(label = "Faculty", value = faculty)
-                        ProfileDetailRow(
-                            label = if (isAdmin) "Staff Number" else "Matric Number",
-                            value = matric
-                        )
+                        if (!isAdmin) {
+                            ProfileDetailRow(
+                                label = "Matric Number",
+                                value = matric
+                            )
+                        }
                         if (!isAdmin) {
                             ProfileDetailRow(label = "WaterQuest Points", value = "$points PTS")
                         }
@@ -284,28 +288,31 @@ fun ProfileScreen(
                         .border(1.dp, MiliTealLight, RoundedCornerShape(16.dp))
                 ) {
                     Tab(
-                        selected = selectedHistoryTab == 0,
+                        selected = currentTab == 0,
                         onClick = { selectedHistoryTab = 0 },
                         text = { Text("My Reviews (${reviews.size})") },
                         icon = { Icon(Icons.Filled.RateReview, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
-                    Tab(
-                        selected = selectedHistoryTab == 1,
-                        onClick = { selectedHistoryTab = 1 },
-                        text = { Text("My Reports (${reports.size})") },
-                        icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                    Tab(
-                        selected = selectedHistoryTab == 2,
-                        onClick = { selectedHistoryTab = 2 },
-                        text = { Text("Campus Reports (${sharedReports.size})") },
-                        icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
+                    if (!isAdmin) {
+                        Tab(
+                            selected = currentTab == 1,
+                            onClick = { selectedHistoryTab = 1 },
+                            text = { Text("My Reports (${reports.size})") },
+                            icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
+                    } else {
+                        Tab(
+                            selected = currentTab == 1,
+                            onClick = { selectedHistoryTab = 1 },
+                            text = { Text("Campus Reports (${sharedReports.size})") },
+                            icon = { Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
+                    }
                 }
             }
 
-            if (selectedHistoryTab == 0) {
-                if (reviews.isEmpty()) {
+            if (currentTab == 0) {
+                if (reviews.isEmpty() && !isAdmin) {
                     item {
                         EmptyHistoryCard(
                             text = "No facility reviews yet. Tap any UM faculty pin on the Map to leave your first review (+25 pts)!"
@@ -316,7 +323,7 @@ fun ProfileScreen(
                         UserReviewCard(rev)
                     }
                 }
-            } else if (selectedHistoryTab == 1) {
+            } else if (currentTab == 1 && !isAdmin) {
                 if (reports.isEmpty()) {
                     item {
                         EmptyHistoryCard(
@@ -602,13 +609,13 @@ private fun EditSiswaDialog(
                     },
                     label = {
                         Text(
-                            if (isAdmin) "Staff Mail (@staff.um.edu.my)"
+                            if (isAdmin) "Staff Mail or Gmail"
                             else "Siswa Mail (@siswa.um.edu.my)"
                         )
                     },
                     placeholder = {
                         Text(
-                            if (isAdmin) "StaffNumber@staff.um.edu.my"
+                            if (isAdmin) "carssav0404@gmail.com"
                             else "22001234@siswa.um.edu.my"
                         )
                     },
@@ -617,16 +624,16 @@ private fun EditSiswaDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                OutlinedTextField(
-                    value = matric,
-                    onValueChange = { matric = it },
-                    label = {
-                        Text(if (isAdmin) "Staff Number" else "Matric Number")
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (!isAdmin) {
+                    OutlinedTextField(
+                        value = matric,
+                        onValueChange = { matric = it },
+                        label = { Text("Matric Number") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 ExposedDropdownMenuBox(
                     expanded = expanded,
@@ -680,8 +687,14 @@ private fun EditSiswaDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            if (!UmCampusData.isValidUmEmail(email)) {
-                                error = "Must end with @siswa.um.edu.my or @um.edu.my"
+                            val emailOk = if (isAdmin) {
+                                UmCampusData.isValidUmEmail(email) || email.trim().lowercase().endsWith("@gmail.com")
+                            } else {
+                                UmCampusData.isValidUmEmail(email)
+                            }
+                            if (!emailOk) {
+                                error = if (isAdmin) "Must end with @siswa.um.edu.my, @um.edu.my or @gmail.com"
+                                else "Must end with @siswa.um.edu.my or @um.edu.my"
                             } else {
                                 onSave(
                                     name.trim().ifBlank { "UM Student" },
