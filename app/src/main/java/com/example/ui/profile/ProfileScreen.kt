@@ -1,4 +1,3 @@
-
 package com.example.ui.profile
 
 import androidx.compose.foundation.background
@@ -344,6 +343,46 @@ fun ProfileScreen(
                     items(sharedReports, key = { it.id }) { rep ->
                         UserReportCard(rep)
                     }
+                }
+            }
+
+            val myRewards = UmCampusData.ecoRewards.filter {
+                it.id in userProfile?.claimedRewardIds.orEmpty()
+            }
+            if (!isAdmin) {
+                item {
+                    Text(
+                        text = "My Rewards",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MiliRoseAccent
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    myRewards.forEach { reward ->
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MiliCreamYellow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    text = reward.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MiliInkDark
+                                )
+                                Text(
+                                    text = "Claimed • Redeem at ${reward.partner}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MiliInkMuted
+                                )
+                            }
+                        }
+                    }
+                    EmptyHistoryCard(
+                        text = "Collect more WaterQuest points and claim your rewards in the Activities tab!"
+                    )
                 }
             }
 
