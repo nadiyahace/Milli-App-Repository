@@ -198,14 +198,15 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Notifications,
                                     contentDescription = "Notifications",
-                                    tint = MiliTealLight
+                                    tint = MiliTealLight,
+                                    modifier = Modifier.size(28.dp)
                                 )
                                 if (unreadNotifications > 0) {
                                     Surface(
                                         shape = CircleShape,
                                         color = MiliPinkCard,
                                         modifier = Modifier
-                                            .size(14.dp)
+                                            .size(8.dp)
                                             .align(Alignment.TopEnd)
                                     ) {}
                                 }

@@ -477,6 +477,11 @@ object UmCampusData {
             trimmed.endsWith("@staff.um.edu.my")
     }
 
+    fun isAdminEmail(email: String): Boolean {
+        val trimmed = email.trim().lowercase()
+        return isStaffEmail(trimmed) || trimmed.endsWith("@gmail.com")
+    }
+
     fun inferMatricFromEmail(email: String): String {
         val localPart = email.trim().substringBefore("@")
         val digits = localPart.filter { it.isDigit() }
